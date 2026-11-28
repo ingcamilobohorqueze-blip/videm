@@ -683,13 +683,13 @@
               </li>
             </ul>
 
-            <!-- Botón de Acción Transferencia Directa + WhatsApp -->
-            <a href="https://wa.me/573015568904?text=Hola,%20quiero%20activar%20el%20Pase%201%20Mes%20Flex%20(55.000%20COP)%20por%20Bancolombia,%20Nequi%20o%20Bre-B" target="_blank" rel="noopener noreferrer" class="btn-wompi-checkout" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px 20px; background: linear-gradient(135deg, #00C389 0%, #009B6B 100%); color: #FFF; font-weight: 700; border-radius: 10px; text-decoration: none; box-shadow: 0 4px 15px rgba(0,195,137,0.3); transition: transform 0.2s, box-shadow 0.2s; margin-bottom: 8px;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
-              <span>Activar por Bancolombia / Nequi / Bre-B</span>
-            </a>
+            <!-- Botón de Acción Bre-B / QR Directo -->
+            <button type="button" onclick="openBrebModal('Pase 1 Mes Flex', '$55.000 COP')" class="btn-wompi-checkout" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px 20px; background: linear-gradient(135deg, #00C389 0%, #009B6B 100%); color: #FFF; font-weight: 700; border-radius: 10px; border: none; cursor: pointer; font-family: inherit; font-size: 0.95rem; box-shadow: 0 4px 15px rgba(0,195,137,0.3); transition: transform 0.2s, box-shadow 0.2s; margin-bottom: 8px;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM18 18h3v3h-3z"></path></svg>
+              <span>Pagar con QR / Llave Bre-B</span>
+            </button>
             <div style="display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 6px; color: var(--text-muted); font-size: 0.78rem;">
-              <span>⚡ Transferencia directa sin comisiones • Activación en 2 min</span>
+              <span>⚡ Bancolombia, Nequi o cualquier banco • 0% comisión</span>
             </div>
           </div>
 
@@ -724,13 +724,13 @@
               </li>
             </ul>
 
-            <!-- Botón de Acción Transferencia Directa + WhatsApp -->
-            <a href="https://wa.me/573015568904?text=Hola,%20quiero%20activar%20el%20Pase%20Semestral%20VIP%20(240.000%20COP)%20por%20Bancolombia,%20Nequi%20o%20Bre-B" target="_blank" rel="noopener noreferrer" class="btn-wompi-checkout" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px 20px; background: linear-gradient(135deg, #00C389 0%, #009B6B 100%); color: #FFF; font-weight: 700; border-radius: 10px; text-decoration: none; box-shadow: 0 4px 15px rgba(0,195,137,0.3); transition: transform 0.2s, box-shadow 0.2s; margin-bottom: 8px;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
-              <span>Activar 6 Meses (Nequi / Bancolombia)</span>
-            </a>
+            <!-- Botón de Acción Bre-B / QR Directo -->
+            <button type="button" onclick="openBrebModal('Pase 6 Meses VIP', '$240.000 COP')" class="btn-wompi-checkout" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 14px 20px; background: linear-gradient(135deg, #00C389 0%, #009B6B 100%); color: #FFF; font-weight: 700; border-radius: 10px; border: none; cursor: pointer; font-family: inherit; font-size: 0.95rem; box-shadow: 0 4px 15px rgba(0,195,137,0.3); transition: transform 0.2s, box-shadow 0.2s; margin-bottom: 8px;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM18 18h3v3h-3z"></path></svg>
+              <span>Pagar 6 Meses con QR / Bre-B</span>
+            </button>
             <div style="display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 6px; color: var(--text-muted); font-size: 0.78rem;">
-              <span>⚡ Transferencia directa sin comisiones • Activación en 2 min</span>
+              <span>⚡ Bancolombia, Nequi o cualquier banco • 0% comisión</span>
             </div>
           </div>
 
@@ -767,13 +767,13 @@
               </li>
             </ul>
 
-            <!-- Botón de Acción Transferencia Directa + WhatsApp -->
-            <a href="https://wa.me/573015568904?text=Hola,%20quiero%20activar%20el%20Pase%20Anual%20VIP%20(440.000%20COP)%20por%20Bancolombia,%20Nequi%20o%20Bre-B" target="_blank" rel="noopener noreferrer" class="btn-wompi-checkout" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 15px 20px; background: var(--accent-gradient); color: #06080D; font-weight: 800; border-radius: 10px; text-decoration: none; box-shadow: 0 4px 20px rgba(0,240,255,0.4); transition: transform 0.2s, box-shadow 0.2s; margin-bottom: 8px;">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
-              <span>Activar Pase Anual (Nequi / Bancolombia)</span>
-            </a>
+            <!-- Botón de Acción Bre-B / QR Directo -->
+            <button type="button" onclick="openBrebModal('Pase Anual VIP (12 Meses)', '$440.000 COP')" class="btn-wompi-checkout" style="display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 15px 20px; background: var(--accent-gradient); color: #06080D; font-weight: 800; border-radius: 10px; border: none; cursor: pointer; font-family: inherit; font-size: 0.95rem; box-shadow: 0 4px 20px rgba(0,240,255,0.4); transition: transform 0.2s, box-shadow 0.2s; margin-bottom: 8px;">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><path d="M14 14h3v3h-3zM18 18h3v3h-3z"></path></svg>
+              <span>Pagar Pase Anual con QR / Bre-B</span>
+            </button>
             <div style="display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 6px; color: var(--text-muted); font-size: 0.78rem;">
-              <span>⚡ Transferencia directa sin comisiones • Activación en 2 min</span>
+              <span>⚡ Bancolombia, Nequi o cualquier banco • 0% comisión</span>
             </div>
           </div>
 
@@ -1431,12 +1431,13 @@
   </div>
 
   <!-- MODAL QR BRE-B BANCOLOMBIA (LEVANNA S.A.S.) -->
-  <div id="brebQrModal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(6,8,13,0.88); backdrop-filter:blur(8px); align-items:center; justify-content:center; padding:20px;" onclick="if(event.target===this)this.style.display='none'">
+  <div id="brebQrModal" style="display:none; position:fixed; inset:0; z-index:9999; background:rgba(6,8,13,0.88); backdrop-filter:blur(8px); align-items:center; justify-content:center; padding:20px; overflow-y:auto;" onclick="if(event.target===this)this.style.display='none'">
     <div style="background:#111827; border:1px solid rgba(0,240,255,0.3); border-radius:18px; max-width:390px; width:100%; padding:22px; text-align:center; position:relative; box-shadow:0 20px 60px rgba(0,0,0,0.6);">
       <button type="button" aria-label="Cerrar" onclick="document.getElementById('brebQrModal').style.display='none'" style="position:absolute; top:12px; right:14px; background:transparent; border:none; color:#9CA3AF; font-size:24px; cursor:pointer; line-height:1;">&times;</button>
       <div style="font-size:0.75rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#00F0FF; margin-bottom:4px;">Pago Inmediato • 0% Comisiones</div>
-      <h3 style="margin:0 0 12px; font-size:1.15rem; color:#F9FAFB;">QR Bre-B — Levanna S.A.S.</h3>
-      <img src="assets/images/qr-breb-levanna.jpg" alt="QR Bre-B Bancolombia Levanna SAS Llave 0093748968" style="width:100%; max-width:260px; border-radius:12px; margin:0 auto 14px; display:block; border:1px solid rgba(255,255,255,0.1);">
+      <h3 style="margin:0 0 6px; font-size:1.15rem; color:#F9FAFB;">QR Bre-B — Levanna S.A.S.</h3>
+      <div id="brebPlanBadge" style="display:none; margin:0 auto 12px; padding:6px 12px; border-radius:999px; background:rgba(0,195,137,0.14); border:1px solid rgba(0,195,137,0.38); color:#34D399; font-size:0.84rem; font-weight:700;"></div>
+      <img src="assets/images/qr-breb-levanna.jpg" alt="QR Bre-B Bancolombia Levanna SAS Llave 0093748968" style="width:100%; max-width:245px; border-radius:12px; margin:0 auto 14px; display:block; border:1px solid rgba(255,255,255,0.1);">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.12); border-radius:10px; padding:10px 12px; margin-bottom:12px;">
         <div style="text-align:left;">
           <div style="font-size:0.7rem; color:#9CA3AF;">Código de negocio / Llave Bre-B</div>
@@ -1445,11 +1446,27 @@
         <button type="button" onclick="navigator.clipboard.writeText('0093748968'); this.textContent='✓ Copiada'; setTimeout(()=>this.textContent='Copiar',1800);" style="background:#00C389; color:#06080D; border:none; border-radius:8px; padding:7px 12px; font-weight:700; font-size:0.8rem; cursor:pointer;">Copiar</button>
       </div>
       <p style="font-size:0.78rem; color:#9CA3AF; margin:0 0 14px;">Válido desde Bancolombia, Nequi, Daviplata, Nu y todos los bancos. Concepto sugerido: <strong>Soporte VIDEM</strong>.</p>
-      <a href="https://wa.me/573015568904?text=Hola,%20ya%20realic%C3%A9%20la%20transferencia%20a%20la%20llave%20Bre-B%200093748968%20de%20Levanna%20S.A.S.%20Adjunto%20comprobante." target="_blank" rel="noopener noreferrer" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:12px 16px; background:linear-gradient(135deg, #00C389 0%, #009B6B 100%); color:#FFF; font-weight:700; font-size:0.88rem; border-radius:10px; text-decoration:none;">
-        <span>📸 Enviar comprobante por WhatsApp</span>
+      <a id="brebWaBtn" href="https://wa.me/573015568904?text=Hola,%20ya%20realic%C3%A9%20la%20transferencia%20a%20la%20llave%20Bre-B%200093748968%20de%20Levanna%20S.A.S.%20Adjunto%20comprobante." target="_blank" rel="noopener noreferrer" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:12px 16px; background:linear-gradient(135deg, #00C389 0%, #009B6B 100%); color:#FFF; font-weight:700; font-size:0.88rem; border-radius:10px; text-decoration:none;">
+        <span>📸 Ya transferí, enviar comprobante por WhatsApp</span>
       </a>
     </div>
   </div>
+  <script>
+    function openBrebModal(planName, planPrice) {
+      var modal = document.getElementById('brebQrModal');
+      var badge = document.getElementById('brebPlanBadge');
+      var waBtn = document.getElementById('brebWaBtn');
+      if (planName && planPrice) {
+        badge.textContent = planName + ' • ' + planPrice;
+        badge.style.display = 'inline-block';
+        var msg = 'Hola, ya realicé la transferencia por ' + planPrice + ' (' + planName + ') a la llave Bre-B 0093748968 de Levanna S.A.S. Adjunto comprobante.';
+        waBtn.href = 'https://wa.me/573015568904?text=' + encodeURIComponent(msg);
+      } else {
+        badge.style.display = 'none';
+      }
+      modal.style.display = 'flex';
+    }
+  </script>
 
   <!-- Scripts -->
   <script src="js/app.js?v=20261122-regions"></script>

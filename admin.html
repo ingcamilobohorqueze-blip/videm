@@ -53,7 +53,8 @@
       </div>
       <img src="Logo Videm.png" alt="VIDEM Logo" class="auth-logo">
       <h1 class="auth-title">Consola Maestra VIDEM</h1>
-      <p class="auth-subtitle">Ingresa con tu usuario y contraseña asignados (Operaciones, Tesorería Levanna o Portal Comercial).</p>
+      <p class="auth-subtitle">Ingresa con tu usuario y contraseña asignados (Operaciones, Tesorería Levanna o Portal
+        Comercial).</p>
 
       <form id="adminAuthForm" class="auth-form" onsubmit="event.preventDefault(); handleAdminLogin();">
         <div class="form-group">
@@ -125,8 +126,8 @@
         <button onclick="refreshBootstrapData(true)" class="btn btn-secondary btn-sm" title="Actualizar datos en vivo">
           <span>🔄 Sincronizar</span>
         </button>
-        <a id="btnHeaderN8n" href="https://cbohorquez1983.app.n8n.cloud" target="_blank" class="btn btn-secondary btn-sm"
-          title="Abrir n8n Cloud">
+        <a id="btnHeaderN8n" href="https://cbohorquez1983.app.n8n.cloud" target="_blank"
+          class="btn btn-secondary btn-sm" title="Abrir n8n Cloud">
           <span>⚙️ n8n</span>
         </a>
         <button onclick="handleAdminLogout()" class="btn btn-outline btn-sm" title="Cerrar Sesión">
@@ -140,7 +141,8 @@
       <!-- Banner aviso si las tablas SQL aún no se han ejecutado en Supabase -->
       <div id="dbSetupBanner" class="db-setup-banner" style="display:none;">
         <strong>⚠️ Falta inicializar las tablas en Supabase:</strong> Ejecuta el archivo
-        <code>scripts/supabase_crm_finance_schema.sql</code> en el SQL Editor de Supabase para activar la sincronización en vivo entre Camilo, Natalia y los Asesores.
+        <code>scripts/supabase_crm_finance_schema.sql</code> en el SQL Editor de Supabase para activar la sincronización
+        en vivo entre Camilo, Natalia y los Asesores.
       </div>
 
       <!-- Barra de Navegación por Pestañas (Filtrada por Rol) -->
@@ -160,30 +162,38 @@
         <!-- Banner Alerta Dinero Comprometido Bonos RD ("No Tocar") -->
         <div class="reserve-alert-banner">
           <div>
-            <div style="font-size:0.75rem; font-weight:800; color:#FBBF24; letter-spacing:0.06em; text-transform:uppercase;">
+            <div
+              style="font-size:0.75rem; font-weight:800; color:#FBBF24; letter-spacing:0.06em; text-transform:uppercase;">
               🔒 Saldo Comprometido para Bonos de Referidos (Real-Debrid) — NO TOCAR
             </div>
             <div style="font-size:0.86rem; color:#E2E8F0; margin-top:4px;">
-              Calculado con tarifa óptima de bloque RD (30d = 4 € • 90d = 9 € • 180d = 16 €). Se libera automáticamente al recargar el bloque del cliente.
+              Calculado con tarifa óptima de bloque RD (30d = 4 € • 90d = 9 € • 180d = 16 €). Se libera automáticamente
+              al recargar el bloque del cliente.
             </div>
           </div>
           <div style="text-align:right;">
-            <div style="font-family:var(--font-mono); font-size:1.65rem; font-weight:800; color:#FBBF24;" id="kpiRdReserveEur">0,00 €</div>
+            <div style="font-family:var(--font-mono); font-size:1.65rem; font-weight:800; color:#FBBF24;"
+              id="kpiRdReserveEur">0,00 €</div>
             <div style="font-size:0.75rem; color:#CBD5E1;" id="kpiRdReserveDays">0 días bono acumulados</div>
           </div>
         </div>
 
         <!-- Accesos Directos de Cruce Bancario para Natalia (Sin API Keys) -->
-        <div class="glass-panel" style="padding:12px 16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-          <span style="font-size:0.8rem; font-weight:700; color:#CBD5E1;">🔎 Cruce Bancario Directo (Abrir cuentas):</span>
+        <div class="glass-panel"
+          style="padding:12px 16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <span style="font-size:0.8rem; font-weight:700; color:#CBD5E1;">🔎 Cruce Bancario Directo (Abrir
+            cuentas):</span>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="https://dashboard.stripe.com/acct_1UearrGr4WrtrXKj/balances" target="_blank" class="btn btn-secondary btn-sm" style="border-color:rgba(99,102,241,0.45); color:#A5B4FC;">
+            <a href="https://dashboard.stripe.com/acct_1UearrGr4WrtrXKj/balances" target="_blank"
+              class="btn btn-secondary btn-sm" style="border-color:rgba(99,102,241,0.45); color:#A5B4FC;">
               <span>💳 Stripe Balance (LLC) ↗</span>
             </a>
-            <a href="https://comercios.wompi.co/home" target="_blank" class="btn btn-secondary btn-sm" style="border-color:rgba(16,185,129,0.45); color:#34D399;">
+            <a href="https://comercios.wompi.co/home" target="_blank" class="btn btn-secondary btn-sm"
+              style="border-color:rgba(16,185,129,0.45); color:#34D399;">
               <span>🇨🇴 Wompi (S.A.S.) ↗</span>
             </a>
-            <a href="https://real-debrid.com" target="_blank" class="btn btn-secondary btn-sm" style="border-color:rgba(0,240,255,0.35); color:#00F0FF;">
+            <a href="https://real-debrid.com" target="_blank" class="btn btn-secondary btn-sm"
+              style="border-color:rgba(0,240,255,0.35); color:#00F0FF;">
               <span>⚡ Real-Debrid ↗</span>
             </a>
           </div>
@@ -196,7 +206,8 @@
             <div class="metric-data">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                 <span class="metric-label">Levanna S.A.S. (Colombia • COP)</span>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;" onclick="promptReconcileBalance('levanna_sas', 'COP')">✏️ Ajustar</button>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;"
+                  onclick="promptReconcileBalance('levanna_sas', 'COP')">✏️ Ajustar</button>
               </div>
               <span class="metric-value highlight" id="kpiSasNet">$0</span>
             </div>
@@ -208,7 +219,8 @@
             <div class="metric-data">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                 <span class="metric-label">Levanna LLC (Europa • EUR Libre)</span>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;" onclick="promptReconcileBalance('levanna_llc', 'EUR')">✏️ Ajustar</button>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;"
+                  onclick="promptReconcileBalance('levanna_llc', 'EUR')">✏️ Ajustar</button>
               </div>
               <span class="metric-value cyan-glow" id="kpiLlcEurNet">0,00 €</span>
             </div>
@@ -220,7 +232,8 @@
             <div class="metric-data">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
                 <span class="metric-label">Levanna LLC (USA • USD)</span>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;" onclick="promptReconcileBalance('levanna_llc', 'USD')">✏️ Ajustar</button>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;"
+                  onclick="promptReconcileBalance('levanna_llc', 'USD')">✏️ Ajustar</button>
               </div>
               <span class="metric-value" style="color:#38BDF8;" id="kpiLlcUsdNet">$0.00</span>
             </div>
@@ -246,7 +259,8 @@
             </div>
           </div>
           <div id="pendingApprovalsList">
-            <p style="color:var(--text-muted); font-size:0.86rem;">✅ No hay pagos pendientes por aprobar en este momento.</p>
+            <p style="color:var(--text-muted); font-size:0.86rem;">✅ No hay pagos pendientes por aprobar en este
+              momento.</p>
           </div>
         </div>
 
@@ -299,24 +313,31 @@
             <div class="wizard-steps-box">
               <div class="wizard-step-item">
                 <span class="wizard-step-num">1</span>
-                <div><strong>Genera el usuario aquí:</strong> Completa nombre, WhatsApp, región, plan y origen (Asesor o Referido). Elige el correo base para Real-Debrid (Gmail de Camilo o Hotmail de Natalia).</div>
+                <div><strong>Genera el usuario aquí:</strong> Completa nombre, WhatsApp, región, plan y origen (Asesor o
+                  Referido). Elige el correo base para Real-Debrid (Gmail de Camilo o Hotmail de Natalia).</div>
               </div>
               <div class="wizard-step-item">
                 <span class="wizard-step-num">2</span>
                 <div>
                   <strong>Abre Ventana de Incógnito</strong> (<kbd>Ctrl+Shift+N</kbd>) y entra a
-                  <a href="https://real-debrid.com" target="_blank" style="color:#00F0FF; font-weight:700;">real-debrid.com ↗</a>.
-                  Registra la cuenta pegando el <strong>Usuario Sugerido RD</strong> (sin <code>@</code> ni <code>.</code>), el <strong>Correo RD</strong> y la <strong>Clave Maestra</strong> de abajo. Activa el plan y entra a
-                  <a href="https://real-debrid.com/apitoken" target="_blank" style="color:#00F0FF; font-weight:700;">real-debrid.com/apitoken ↗</a>.
+                  <a href="https://real-debrid.com" target="_blank"
+                    style="color:#00F0FF; font-weight:700;">real-debrid.com ↗</a>.
+                  Registra la cuenta pegando el <strong>Usuario Sugerido RD</strong> (sin <code>@</code> ni
+                  <code>.</code>), el <strong>Correo RD</strong> y la <strong>Clave Maestra</strong> de abajo. Activa el
+                  plan y entra a
+                  <a href="https://real-debrid.com/apitoken" target="_blank"
+                    style="color:#00F0FF; font-weight:700;">real-debrid.com/apitoken ↗</a>.
                 </div>
               </div>
               <div class="wizard-step-item">
                 <span class="wizard-step-num">3</span>
-                <div><strong>Pega el Token API abajo</strong>, pulsa <strong>🔍 Validar</strong> y luego <strong>⚡ Guardar & Aprovisionar 4K</strong> (inyecta VIDEM 4K en Stremio Cloud automáticamente).</div>
+                <div><strong>Pega el Token API abajo</strong>, pulsa <strong>🔍 Validar</strong> y luego <strong>⚡
+                    Guardar & Aprovisionar 4K</strong> (inyecta VIDEM 4K en Stremio Cloud automáticamente).</div>
               </div>
               <div class="wizard-step-item">
                 <span class="wizard-step-num">4</span>
-                <div><strong>Entrega al cliente:</strong> Vincula su Smart TV con el código de 4 letras a la derecha o abre su Ficha y copia el mensaje de Bienvenida + App.</div>
+                <div><strong>Entrega al cliente:</strong> Vincula su Smart TV con el código de 4 letras a la derecha o
+                  abre su Ficha y copia el mensaje de Bienvenida + App.</div>
               </div>
             </div>
 
@@ -343,7 +364,8 @@
                 </div>
                 <div class="form-col">
                   <label for="clientPlan">Membresía / Plan:</label>
-                  <select id="clientPlan" class="form-input form-select" onchange="onClientRegionOrPlanChange()" required>
+                  <select id="clientPlan" class="form-input form-select" onchange="onClientRegionOrPlanChange()"
+                    required>
                     <option value="Semestral VIP" selected>Semestral VIP (180 días)</option>
                     <option value="Pase Mensual Flex">Pase Mensual Flex (30 días)</option>
                     <option value="Trimestral VIP">Trimestral VIP (90 días)</option>
@@ -389,15 +411,16 @@
                 <div class="form-col">
                   <label for="clientGateway">💳 Pasarela / Medio:</label>
                   <select id="clientGateway" class="form-input form-select">
-                    <option value="Wompi">Wompi (Bancolombia / Nequi / PSE)</option>
+                    <option value="Transferencia">Transferencia Directa (Bancolombia / Nequi / Bre-B)</option>
                     <option value="Stripe">Stripe (Tarjeta / Apple Pay)</option>
-                    <option value="Transferencia">Transferencia Directa / Bizum</option>
+                    <option value="Wompi">Wompi (Histórico)</option>
                     <option value="Efectivo">Efectivo</option>
                   </select>
                 </div>
                 <div class="form-col">
                   <label for="clientReference">🧾 Ref. Pago / Comprobante:</label>
-                  <input type="text" id="clientReference" class="form-input" placeholder="Ej: Nequi #8821 o Stripe pi_...">
+                  <input type="text" id="clientReference" class="form-input"
+                    placeholder="Ej: Nequi #8821 o Stripe pi_...">
                 </div>
                 <div class="form-col">
                   <label for="clientStatus">Estado Inicial:</label>
@@ -415,10 +438,13 @@
                   📧 Correo Base para Registrar en Real-Debrid:
                 </label>
                 <select id="rdEmailBaseSelect" class="form-input form-select" onchange="regenerateRdEmailFromBase()">
-                  <option value="camilo_gmail" selected>Gmail Camilo (ing.camilobohorqueze@gmail.com • Dot-Trick automático)</option>
-                  <option value="natalia_hotmail">Hotmail Natalia (mona_arias@hotmail.com • Alias +vip automático)</option>
+                  <option value="camilo_gmail" selected>Gmail Camilo (ing.camilobohorqueze@gmail.com • Dot-Trick
+                    automático)</option>
+                  <option value="natalia_hotmail">Hotmail Natalia (mona_arias@hotmail.com • Alias +vip automático)
+                  </option>
                 </select>
-                <small id="rdEmailTip" style="display:block; font-size:0.72rem; color:var(--text-muted); margin-top:4px;">
+                <small id="rdEmailTip"
+                  style="display:block; font-size:0.72rem; color:var(--text-muted); margin-top:4px;">
                   💡 Gmail ignora los puntos (dot-trick); todos los correos de confirmación llegan a la misma bandeja.
                 </small>
               </div>
@@ -498,7 +524,8 @@
             </div>
 
             <p class="card-description">
-              Ingresa las 4 letras que el cliente ve en su televisor. El sistema autentica la cuenta elegida e inyecta la
+              Ingresa las 4 letras que el cliente ve en su televisor. El sistema autentica la cuenta elegida e inyecta
+              la
               llave en caliente directamente a la pantalla en menos de 1 segundo.
             </p>
 
@@ -542,14 +569,18 @@
 
               <div id="linkLiveTelemetryBox"
                 style="display:none; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
+                <div
+                  style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px;">
                   <div style="display:flex; align-items:center; gap:8px;">
                     <span class="pulsing-dot green"></span>
-                    <strong style="color:#10B981; font-size:0.92rem;" id="telemetryTitle">🎉 ¡Televisor Vinculado!</strong>
+                    <strong style="color:#10B981; font-size:0.92rem;" id="telemetryTitle">🎉 ¡Televisor
+                      Vinculado!</strong>
                   </div>
-                  <span id="telemetryLatency" style="font-size:0.72rem; color:var(--text-muted); font-family:var(--font-mono);">0.3s</span>
+                  <span id="telemetryLatency"
+                    style="font-size:0.72rem; color:var(--text-muted); font-family:var(--font-mono);">0.3s</span>
                 </div>
-                <p id="telemetryDetail" style="font-size:0.8rem; color:#CBD5E1; margin-bottom:10px; line-height:1.4;"></p>
+                <p id="telemetryDetail" style="font-size:0.8rem; color:#CBD5E1; margin-bottom:10px; line-height:1.4;">
+                </p>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <button type="button" class="btn btn-success btn-sm" onclick="openWhatsAppDeliveryChat()">
                     <span>💬 Enviar Confirmación WhatsApp</span>
@@ -564,8 +595,8 @@
                 <button type="button" class="btn btn-outline btn-sm" onclick="clearTvCodeInput()">
                   <span>🧹 Limpiar</span>
                 </button>
-                <a id="stremioDirectAnchor" href="https://link.stremio.com" target="_blank" class="btn btn-outline btn-sm"
-                  style="color:var(--text-muted); font-size:0.75rem;">
+                <a id="stremioDirectAnchor" href="https://link.stremio.com" target="_blank"
+                  class="btn btn-outline btn-sm" style="color:var(--text-muted); font-size:0.75rem;">
                   <span>↗️ stremio.com/link</span>
                 </a>
               </div>
@@ -575,7 +606,8 @@
                 <div class="kill-switch-info">
                   <strong>Control de Señal Demo:</strong>
                   <span id="demoStreamLabel">Consultando estado en vivo...</span>
-                  <div id="demoLiveTelemetry" style="font-size:0.74rem; color:var(--text-muted); margin-top:4px; line-height:1.35;">
+                  <div id="demoLiveTelemetry"
+                    style="font-size:0.74rem; color:var(--text-muted); margin-top:4px; line-height:1.35;">
                     Verificando Supabase y tráfico Real-Debrid...
                   </div>
                 </div>
@@ -708,7 +740,8 @@
               <div class="form-row">
                 <div class="form-col">
                   <label for="memberFullName">Nombre Completo:</label>
-                  <input type="text" id="memberFullName" class="form-input" placeholder="Ej: Laura Gómez (Asesora CO)" required>
+                  <input type="text" id="memberFullName" class="form-input" placeholder="Ej: Laura Gómez (Asesora CO)"
+                    required>
                 </div>
                 <div class="form-col">
                   <label for="memberUsername">Usuario de Acceso:</label>
@@ -764,7 +797,8 @@
               </div>
             </div>
             <p class="card-description">
-              Cuando un referente llega a su vencimiento RD, recarga el bloque acumulado (30d = 4 € • 90d = 9 € • 180d = 16 €) y márcalo aquí para registrar el gasto real y liberar el ahorro a caja libre.
+              Cuando un referente llega a su vencimiento RD, recarga el bloque acumulado (30d = 4 € • 90d = 9 € • 180d =
+              16 €) y márcalo aquí para registrar el gasto real y liberar el ahorro a caja libre.
             </p>
             <div id="referralBonusesList"></div>
           </article>
@@ -814,11 +848,13 @@
               </div>
               <div class="form-group" style="margin-bottom: 12px;">
                 <label for="expProvider">Proveedor / Beneficiario:</label>
-                <input type="text" id="expProvider" class="form-input" placeholder="Ej: Real-Debrid 180d - Cliente Juan" required>
+                <input type="text" id="expProvider" class="form-input" placeholder="Ej: Real-Debrid 180d - Cliente Juan"
+                  required>
               </div>
               <div class="form-group" style="margin-bottom: 14px;">
                 <label for="expDescription">Nota / Comprobante:</label>
-                <input type="text" id="expDescription" class="form-input" placeholder="Opcional: factura o referencia bancaria">
+                <input type="text" id="expDescription" class="form-input"
+                  placeholder="Opcional: factura o referencia bancaria">
               </div>
               <button type="submit" class="btn btn-primary btn-block">
                 <span>💾 Registrar Egreso en Tesorería</span>
@@ -881,7 +917,8 @@
               </div>
             </div>
             <p class="card-description">
-              Registra aquí tu venta con el comprobante de pago. Finanzas (Natalia) verificará el ingreso y activará el servicio al cliente.
+              Registra aquí tu venta con el comprobante de pago. Finanzas (Natalia) verificará el ingreso y activará el
+              servicio al cliente.
             </p>
             <form id="advisorSaleForm" onsubmit="event.preventDefault(); submitAdvisorSale();" class="client-form">
               <div class="form-row">
@@ -924,14 +961,15 @@
                 <div class="form-col">
                   <label for="advGateway">Medio de Pago:</label>
                   <select id="advGateway" class="form-input form-select">
-                    <option value="Wompi">Wompi (CO)</option>
+                    <option value="Transferencia">Transferencia (Bancolombia / Nequi / Bre-B)</option>
                     <option value="Stripe">Stripe (ES / US)</option>
-                    <option value="Transferencia">Transferencia / Bizum</option>
+                    <option value="Wompi">Wompi (Histórico)</option>
                   </select>
                 </div>
                 <div class="form-col">
                   <label for="advReference">Comprobante / Referencia:</label>
-                  <input type="text" id="advReference" class="form-input" placeholder="Ej: Ref #92817 o correo Stripe" required>
+                  <input type="text" id="advReference" class="form-input" placeholder="Ej: Ref #92817 o correo Stripe"
+                    required>
                 </div>
               </div>
               <button type="submit" class="btn btn-primary btn-block">
@@ -971,7 +1009,8 @@
     <footer class="admin-footer">
       <span>VIDEM Unified Command Center • Levanna S.A.S. & Levanna LLC • Versión 3.0 Multi-Rol</span>
       <span class="footer-dot">•</span>
-      <a href="comercial/calculadora-costos-comisiones.html" target="_blank" class="footer-link">Calculadora Comisiones</a>
+      <a href="comercial/calculadora-costos-comisiones.html" target="_blank" class="footer-link">Calculadora
+        Comisiones</a>
       <span class="footer-dot">•</span>
       <a href="index.html" target="_blank" class="footer-link">Ver Sitio Público</a>
     </footer>
@@ -1011,7 +1050,8 @@
           <span class="detail-label" style="color:#00F0FF;">Usuario Sugerido RD (sin @ ni .):</span>
           <div style="display:flex; align-items:center; gap:6px;">
             <code id="modalClientRdUser" style="color:#00F0FF;">vipXXXXvidemtv</code>
-            <button type="button" class="btn-copy" onclick="copyText(document.getElementById('modalClientRdUser').textContent, 'Usuario RD copiado')">📋</button>
+            <button type="button" class="btn-copy"
+              onclick="copyText(document.getElementById('modalClientRdUser').textContent, 'Usuario RD copiado')">📋</button>
           </div>
         </div>
         <div class="detail-item">

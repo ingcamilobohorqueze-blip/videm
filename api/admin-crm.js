@@ -331,7 +331,7 @@ module.exports = async (req, res) => {
     const region = ['CO', 'ES', 'US'].includes(body.region) ? body.region : (currentUser.region !== 'ALL' ? currentUser.region : 'CO');
     const plan = String(body.plan || 'Semestral VIP').trim();
     const audioRegion = body.audio_region === 'es' ? 'es' : 'latam';
-    const gateway = String(body.gateway || (region === 'CO' ? 'Wompi' : 'Stripe')).trim();
+    const gateway = String(body.gateway || (region === 'CO' ? 'Transferencia' : 'Stripe')).trim();
     const reference = String(body.reference || '').trim();
 
     if (!name || !phone) {
@@ -481,7 +481,7 @@ module.exports = async (req, res) => {
   if (action === 'register_renewal') {
     const clientId = String(body.client_id || '').trim();
     const plan = String(body.plan || 'Pase Mensual Flex').trim();
-    const gateway = String(body.gateway || 'Wompi').trim();
+    const gateway = String(body.gateway || 'Transferencia').trim();
     const reference = String(body.reference || '').trim();
 
     const cRes = await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(clientId)}&limit=1`);

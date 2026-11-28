@@ -7,7 +7,7 @@ const DEMO_EMAIL = 'vip.8294@videm.tv';
 
 const VIDEM_MANIFEST = {
   id: 'tv.videm.cinema',
-  version: '1.7.5',
+  version: '1.7.7',
   name: 'VIDEM 4K Cinema',
   description: 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)',
   resources: [
@@ -136,7 +136,7 @@ async function ensureDemoAddons(authKey, region = 'latam') {
       ? 'https://videm.tv/api/addon/es/manifest.json'
       : 'https://videm.tv/api/addon/manifest.json';
 
-    const hasVidem = existing.some((a, idx) => a.manifest?.id === 'tv.videm.cinema' && a.transportUrl === targetUrl && a.manifest?.version === '1.7.5' && idx === 0);
+    const hasVidem = existing.some((a, idx) => a.manifest?.id === 'tv.videm.cinema' && a.transportUrl === targetUrl && a.manifest?.version === '1.7.7' && idx === 0);
     if (!hasVidem) {
       const clean = existing.filter(a => a.manifest?.id !== 'tv.videm.cinema');
       clean.unshift({

@@ -429,18 +429,20 @@ code, .font-mono, .tv-code-input, .cred-input, .countdown-timer {
 }
 
 .metric-card {
-  padding: 18px 20px;
+  padding: 16px 18px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 12px 14px;
   position: relative;
   overflow: hidden;
 }
 
 .metric-icon {
-  font-size: 2rem;
-  width: 48px;
-  height: 48px;
+  font-size: 1.85rem;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.05);
   display: flex;
@@ -450,8 +452,10 @@ code, .font-mono, .tv-code-input, .cred-input, .countdown-timer {
 
 .metric-data {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
 }
 
 .metric-label {
@@ -482,10 +486,13 @@ code, .font-mono, .tv-code-input, .cred-input, .countdown-timer {
 }
 
 .metric-sub {
-  position: absolute;
-  bottom: 8px;
-  right: 16px;
-  font-size: 0.68rem;
+  position: static;
+  width: 100%;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.74rem;
+  line-height: 1.45;
   color: var(--text-muted);
 }
 

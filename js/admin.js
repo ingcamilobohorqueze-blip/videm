@@ -300,9 +300,10 @@ function renderFinanceDashboard() {
   setTxt('kpiSasNet', formatCurrency(sasIn - sasOut, 'COP'));
   setTxt('kpiSasDetail', `Ingresos: ${formatCurrency(sasIn, 'COP')} • Egresos: ${formatCurrency(sasOut, 'COP')} • Comis. Pend.: ${formatCurrency(sasCommPend, 'COP')}`);
 
-  const eurFree = eurIn - eurOut - rdBonusReserveEur;
+  const eurBank = eurIn - eurOut;
+  const eurFree = eurBank - rdBonusReserveEur;
   setTxt('kpiLlcEurNet', formatCurrency(eurFree, 'EUR'));
-  setTxt('kpiLlcEurDetail', `Ingresos: ${formatCurrency(eurIn, 'EUR')} • Egresos: ${formatCurrency(eurOut, 'EUR')} • Reserva RD: -${formatCurrency(rdBonusReserveEur, 'EUR')}`);
+  setTxt('kpiLlcEurDetail', `Banco: ${formatCurrency(eurBank, 'EUR')} • Reserva RD: -${formatCurrency(rdBonusReserveEur, 'EUR')} • Comis. Pend.: ${formatCurrency(eurCommPend, 'EUR')}`);
 
   setTxt('kpiLlcUsdNet', formatCurrency(usdIn - usdOut, 'USD'));
   setTxt('kpiLlcUsdDetail', `Ingresos: ${formatCurrency(usdIn, 'USD')} • Egresos: ${formatCurrency(usdOut, 'USD')} • Comis. Pend.: ${formatCurrency(usdCommPend, 'USD')}`);
@@ -450,19 +451,57 @@ function renderCommissionsDashboard() {
   }).join('');
 }
 
+async function promptReconcileBalance(entity, currency) {
+  const label = currency === 'COP'
+    ? 'Levanna S.A.S. (Bancolombia / Nequi / Wompi en COP)'
+    : (currency === 'EUR' ? 'Levanna LLC (Stripe / Banking Circle en EUR)' : 'Levanna LLC (Stripe / Citibank en USD)');
+
+  const valStr = prompt(
+    `⚖️ Conciliar / Ajustar Saldo Real en Banco\n${label}\n\n` +
+    `Escribe el saldo REAL que ves hoy en tu banco/Stripe (solo números, ej: ${currency === 'COP' ? '850000' : '125.50'}):`,
+    ''
+  );
+  if (valStr === null || valStr.trim() === '') return;
+
+  const cleaned = Number(valStr.replace(/[^0-9.-]/g, ''));
+  if (isNaN(cleaned)) {
+    showToast('⚠️ Ingresa un número válido');
+    return;
+  }
+
+  const note = prompt('Motivo / Nota del ajuste (ej: Saldo inicial hoy, Cruce con Stripe, Retiro):', 'Saldo inicial / Cruce bancario');
+  if (note === null) return;
+
+  try {
+    showToast('⏳ Conciliando saldo en Supabase...');
+    const res = await apiCall({
+      action: 'reconcile_balance',
+      entity,
+      currency,
+      target_balance: cleaned,
+      note
+    });
+    if (!res.success) throw new Error(res.error);
+    showToast(`✅ Saldo de ${currency} conciliado a ${formatCurrency(cleaned, currency)}`);
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
 async function payAdvisorCommissions(advisorId, advisorName) {
   const pendingIds = crmPayments
     .filter(p => p.advisor_id === advisorId && p.status === 'approved' && p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0)
     .map(p => p.id);
 
   if (pendingIds.length === 0) return;
-  const note = prompt(`💳 Liquidar ${pendingIds.length} comisión(es) a ${advisorName}.\n\nIngresa referencia de transferencia / nota (opcional):`, 'Transferencia bancaria corte');
+  const note = prompt(`💳 Liquidar ${pendingIds.length} comisión(es) a ${advisorName}.\n(Se descontará automáticamente de la caja correspondiente).\n\nIngresa referencia de transferencia / nota:`, 'Transferencia bancaria corte');
   if (note === null) return;
 
   try {
-    const res = await apiCall({ action: 'pay_commissions', payment_ids: pendingIds, note });
+    const res = await apiCall({ action: 'pay_commissions', payment_ids: pendingIds, advisor_name: advisorName, note });
     if (!res.success) throw new Error(res.error);
-    showToast(`✅ Comisiones liquidadas para ${advisorName}`);
+    showToast(`✅ Comisiones liquidadas y descontadas de caja para ${advisorName}`);
     await refreshBootstrapData(false);
   } catch (err) {
     showToast('⚠️ ' + err.message);

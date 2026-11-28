@@ -173,12 +173,31 @@
           </div>
         </div>
 
+        <!-- Accesos Directos de Cruce Bancario para Natalia (Sin API Keys) -->
+        <div class="glass-panel" style="padding:12px 16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <span style="font-size:0.8rem; font-weight:700; color:#CBD5E1;">🔎 Cruce Bancario Directo (Abrir cuentas):</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="https://dashboard.stripe.com/balance/overview" target="_blank" class="btn btn-secondary btn-sm" style="border-color:rgba(99,102,241,0.45); color:#A5B4FC;">
+              <span>💳 Stripe Balance (LLC) ↗</span>
+            </a>
+            <a href="https://comercios.wompi.co" target="_blank" class="btn btn-secondary btn-sm" style="border-color:rgba(16,185,129,0.45); color:#34D399;">
+              <span>🇨🇴 Wompi (S.A.S.) ↗</span>
+            </a>
+            <a href="https://real-debrid.com" target="_blank" class="btn btn-secondary btn-sm" style="border-color:rgba(0,240,255,0.35); color:#00F0FF;">
+              <span>⚡ Real-Debrid ↗</span>
+            </a>
+          </div>
+        </div>
+
         <!-- Bolsillos Separados: Levanna S.A.S. (COP) vs Levanna LLC (EUR/USD) -->
         <div class="entity-split-grid">
           <div class="metric-card glass-panel">
             <div class="metric-icon">🇨🇴</div>
             <div class="metric-data">
-              <span class="metric-label">Levanna S.A.S. (Colombia • COP)</span>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="metric-label">Levanna S.A.S. (Colombia • COP)</span>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;" onclick="promptReconcileBalance('levanna_sas', 'COP')">✏️ Ajustar</button>
+              </div>
               <span class="metric-value highlight" id="kpiSasNet">$0</span>
             </div>
             <div class="metric-sub" id="kpiSasDetail">Ingresos: $0 • Egresos: $0 • Comis. Pend.: $0</div>
@@ -187,16 +206,22 @@
           <div class="metric-card glass-panel">
             <div class="metric-icon">🇪🇺</div>
             <div class="metric-data">
-              <span class="metric-label">Levanna LLC (Europa • EUR)</span>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="metric-label">Levanna LLC (Europa • EUR Libre)</span>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;" onclick="promptReconcileBalance('levanna_llc', 'EUR')">✏️ Ajustar</button>
+              </div>
               <span class="metric-value cyan-glow" id="kpiLlcEurNet">0,00 €</span>
             </div>
-            <div class="metric-sub" id="kpiLlcEurDetail">Ingresos: 0 € • Egresos: 0 € • Reserva RD: 0 €</div>
+            <div class="metric-sub" id="kpiLlcEurDetail">Banco: 0 € • Reserva RD: -0 € • Comis. Pend.: 0 €</div>
           </div>
 
           <div class="metric-card glass-panel">
             <div class="metric-icon">🇺🇸</div>
             <div class="metric-data">
-              <span class="metric-label">Levanna LLC (USA • USD)</span>
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <span class="metric-label">Levanna LLC (USA • USD)</span>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:0.7rem;" onclick="promptReconcileBalance('levanna_llc', 'USD')">✏️ Ajustar</button>
+              </div>
               <span class="metric-value" style="color:#38BDF8;" id="kpiLlcUsdNet">$0.00</span>
             </div>
             <div class="metric-sub" id="kpiLlcUsdDetail">Ingresos: $0.00 • Egresos: $0.00 • Comis. Pend.: $0.00</div>
@@ -1055,7 +1080,7 @@
   <div id="toastNotification" class="toast-notification"></div>
 
   <!-- Scripts -->
-  <script src="js/admin.js?v=4.0"></script>
+  <script src="js/admin.js?v=4.2"></script>
 </body>
 
 </html>

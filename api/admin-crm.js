@@ -618,11 +618,21 @@ module.exports = async (req, res) => {
 
   if (action === 'pay_commissions') {
     const paymentIds = Array.isArray(body.payment_ids) ? body.payment_ids : [];
+    const advisorName = String(body.advisor_name || 'Asesor Comercial').trim();
     const note = String(body.note || '').trim();
     if (paymentIds.length === 0) return sendJson(res, 400, { success: false, error: 'Selecciona al menos una comisión.' });
 
     const now = new Date().toISOString();
+    const totalsByPocket = {};
+
     for (const pid of paymentIds) {
+      const pRes = await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(pid)}&limit=1`);
+      const p = Array.isArray(pRes.data) ? pRes.data[0] : null;
+      if (p && p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0) {
+        const key = `${p.entity || 'levanna_sas'}|${p.currency || 'COP'}`;
+        totalsByPocket[key] = (totalsByPocket[key] || 0) + Number(p.commission_amount);
+      }
+
       await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(pid)}`, 'PATCH', {
         commission_status: 'paid',
         commission_paid_at: now,
@@ -630,7 +640,87 @@ module.exports = async (req, res) => {
         commission_payout_note: note
       });
     }
+
+    // Descontar automáticamente del bolsillo correspondiente en crm_expenses
+    for (const [key, totalAmt] of Object.entries(totalsByPocket)) {
+      const [entity, currency] = key.split('|');
+      if (totalAmt > 0) {
+        await sbRequest('/rest/v1/crm_expenses', 'POST', {
+          entity,
+          currency,
+          category: 'Comisiones',
+          provider_name: `Comisiones · ${advisorName}`,
+          amount: Number(totalAmt.toFixed(2)),
+          description: note || `Liquidación automática de ${paymentIds.length} comisión(es)`,
+          paid_by: currentUser.username,
+          paid_at: now
+        });
+      }
+    }
+
     return sendJson(res, 200, { success: true, count: paymentIds.length });
+  }
+
+  if (action === 'reconcile_balance') {
+    const entity = body.entity === 'levanna_llc' ? 'levanna_llc' : 'levanna_sas';
+    const currency = ['COP', 'EUR', 'USD'].includes(body.currency) ? body.currency : (entity === 'levanna_sas' ? 'COP' : 'EUR');
+    const targetBankBalance = Number(body.target_balance);
+    const note = String(body.note || 'Saldo inicial / Conciliación bancaria').trim();
+
+    if (isNaN(targetBankBalance)) {
+      return sendJson(res, 400, { success: false, error: 'Ingresa un saldo numérico válido.' });
+    }
+
+    // Calcular saldo bancario actual registrado en Supabase para esta moneda (antes de reserva RD)
+    const [pRes, eRes] = await Promise.all([
+      sbRequest(`/rest/v1/crm_payments?currency=eq.${currency}&status=eq.approved&select=amount`),
+      sbRequest(`/rest/v1/crm_expenses?currency=eq.${currency}&select=amount`)
+    ]);
+    const currentIn = (Array.isArray(pRes.data) ? pRes.data : []).reduce((s, r) => s + Number(r.amount || 0), 0);
+    const currentOut = (Array.isArray(eRes.data) ? eRes.data : []).reduce((s, r) => s + Number(r.amount || 0), 0);
+    const currentBankBalance = currentIn - currentOut;
+    const delta = Number((targetBankBalance - currentBankBalance).toFixed(2));
+
+    if (Math.abs(delta) < 0.01) {
+      return sendJson(res, 200, { success: true, delta: 0, message: 'El saldo ya coincide exactamente.' });
+    }
+
+    const now = new Date().toISOString();
+    if (delta > 0) {
+      await sbRequest('/rest/v1/crm_payments', 'POST', {
+        client_id: null,
+        client_name: '⚖️ Ajuste / Saldo Inicial',
+        advisor_id: null,
+        payment_type: 'new',
+        plan: 'Conciliación Bancaria',
+        region: currency === 'COP' ? 'CO' : (currency === 'EUR' ? 'ES' : 'US'),
+        entity,
+        currency,
+        amount: delta,
+        gateway: 'Conciliación',
+        reference: note,
+        status: 'approved',
+        is_referral_first_month: false,
+        commission_amount: 0,
+        commission_status: 'none',
+        approved_by: currentUser.username,
+        approved_at: now,
+        created_by: currentUser.username
+      });
+    } else {
+      await sbRequest('/rest/v1/crm_expenses', 'POST', {
+        entity,
+        currency,
+        category: 'Conciliación',
+        provider_name: '⚖️ Ajuste / Conciliación Bancaria',
+        amount: Math.abs(delta),
+        description: note,
+        paid_by: currentUser.username,
+        paid_at: now
+      });
+    }
+
+    return sendJson(res, 200, { success: true, delta, newBankBalance: targetBankBalance });
   }
 
   if (action === 'provision_referral_rd') {

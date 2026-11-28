@@ -16,7 +16,7 @@ const MOVIE_META_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.7.6",
+  version: "1.7.7",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)",
   resources: [
@@ -174,13 +174,13 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam') {
   const urlCometDmm = `https://comet.elfhosted.com/${cometB64}/stream/${type}/${id}`;
   // 5. TorrentsDB RD (Trackers asiáticos 1lou, Knaben, ilCorSaRoNeRo, EZTV)
   const urlTorrentsDb = `https://torrentsdb.com/realdebrid=${token}/stream/${type}/${id}`;
-  // 6. Addon Latam (caché 20 min + timeout estricto de 3.5s para no colgar Stremio ni Vercel cuando duckdns está lento)
+  // 6. Addon Latam (caché 20 min + timeout de 5.0s: margen óptimo para rescatar Audio Latino sin pasar de 5s totales)
   const urlAddonLatam = `${ADDON_LATAM_BASE}/stream/${type}/${id}`;
   const queryAddonLatamCached = async () => {
     const cacheKey = `${type}:${id}`;
     const hit = latamCache.get(cacheKey);
     if (hit && Date.now() - hit.ts < LATAM_CACHE_TTL) return hit.data;
-    const data = await queryJsonUrl(urlAddonLatam, 3500);
+    const data = await queryJsonUrl(urlAddonLatam, 5000);
     if (data && Array.isArray(data.streams) && data.streams.length > 0) {
       latamCache.set(cacheKey, { ts: Date.now(), data });
       if (latamCache.size > 200) {

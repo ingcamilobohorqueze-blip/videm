@@ -1,495 +1,27 @@
 /**
- * VIDEM OPERATIONS DASHBOARD & CRM
- * Executive Concierge Control System
+ * VIDEM UNIFIED MULTI-ROLE COMMAND CENTER (v4.0)
+ * Roles: Super Admin (Camilo) | Finanzas & Control (Natalia) | Asesor Comercial (ES / CO / US)
+ * Backend: /api/admin-crm (Supabase PostgreSQL)
  */
 
-// Master Password List (Acepta la clave oficial o variantes cómodas)
-const MASTER_PASSWORDS = ['VidemAdmin2026!', 'videm2026', 'camilo2026', 'admin'];
+const STORAGE_TOKEN_KEY = 'videm_rbac_token_v1';
+const STORAGE_USER_KEY = 'videm_rbac_user_v1';
 
-// Storage Keys
-const STORAGE_AUTH_KEY = 'videm_admin_authenticated_v1';
-const STORAGE_CLIENTS_KEY = 'videm_admin_crm_clients_v7';
-
-// State
+// Estado global
+let authToken = '';
+let currentUser = null;
 let crmClients = [];
+let crmPayments = [];
+let crmReferrals = [];
+let crmExpenses = [];
+let crmTeam = [];
+let rdBonusReserveEur = 0;
+let totalBonusDaysPending = 0;
+let dbReady = true;
 let currentFilter = 'all';
 let selectedClientId = null;
-
-// =========================================================================
-// 1. AUTHENTICATION & SECURITY GATEWAY
-// =========================================================================
-
-function checkExistingAuth() {
-  const isAuthSession = sessionStorage.getItem(STORAGE_AUTH_KEY);
-  const isAuthLocal = localStorage.getItem(STORAGE_AUTH_KEY);
-
-  if (isAuthSession === 'true' || isAuthLocal === 'true') {
-    unlockDashboard();
-  }
-}
-
-function handleAdminLogin() {
-  const passInput = document.getElementById('adminPass');
-  const rememberCheck = document.getElementById('rememberSession');
-  const errorMsg = document.getElementById('authErrorMsg');
-
-  const enteredPass = passInput.value.trim();
-
-  if (MASTER_PASSWORDS.includes(enteredPass)) {
-    errorMsg.style.display = 'none';
-    if (rememberCheck.checked) {
-      localStorage.setItem(STORAGE_AUTH_KEY, 'true');
-    } else {
-      sessionStorage.setItem(STORAGE_AUTH_KEY, 'true');
-    }
-    unlockDashboard();
-    showToast('🔓 Consola Desbloqueada. Bienvenido, Camilo.');
-  } else {
-    errorMsg.style.display = 'block';
-    passInput.focus();
-    passInput.select();
-  }
-}
-
-function unlockDashboard() {
-  const authModal = document.getElementById('adminAuthModal');
-  const adminApp = document.getElementById('adminApp');
-  if (authModal) authModal.style.display = 'none';
-  if (adminApp) adminApp.style.display = 'block';
-
-  initDashboard();
-}
-
-function handleAdminLogout() {
-  sessionStorage.removeItem(STORAGE_AUTH_KEY);
-  localStorage.removeItem(STORAGE_AUTH_KEY);
-  location.reload();
-}
-
-function togglePassVisibility(inputId) {
-  const input = document.getElementById(inputId);
-  if (input) {
-    input.type = input.type === 'password' ? 'text' : 'password';
-  }
-}
-
-// =========================================================================
-// 2. DASHBOARD INITIALIZATION & LIVE CLOCK
-// =========================================================================
-
-function initDashboard() {
-  loadClientsFromStorage();
-  startLiveClock();
-  startLiveCountdowns();
-  updateMetrics();
-  renderCrmTable();
-  populateLinkTargetAccounts();
-  generateAutoClientCredentials();
-}
-
-function startLiveClock() {
-  function updateTime() {
-    const clockEl = document.getElementById('liveClock');
-    if (!clockEl) return;
-    const now = new Date();
-    const timeStr = now.toLocaleTimeString('es-CO', {
-      timeZone: 'America/Bogota',
-      hour12: false,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit'
-    });
-    clockEl.textContent = timeStr;
-  }
-  updateTime();
-  setInterval(updateTime, 1000);
-}
-
-// =========================================================================
-// 3. SEED CLIENTS & STORAGE MANAGEMENT
-// =========================================================================
-
-function seedDefaultClients() {
-  crmClients = [
-    {
-      id: 'cli-001',
-      name: 'Camilo Andrés Bohórquez (Línea Personal RD)',
-      phone: '+57 310 331 1543',
-      plan: 'Membresía Personal (Trimestral 90D)',
-      price: '16 € (~$72.000 COP)',
-      user: 'ing.camilobohorqueze@gmail.com',
-      pass: 'Cb0915271043',
-      rdEmail: 'ing.camilobohorqueze@gmail.com',
-      rdToken: '5UUJR2B4K3EMRUUHAG3YCF2WCBYMTFUGFYUF7V4ZDCRV2CIYA3DQ',
-      status: 'Activo',
-      startDate: '2026-10-26T00:00:00',
-      endDate: '2027-01-26T23:59:59',
-      notes: ''
-    },
-    {
-      id: 'cli-002',
-      name: 'Cuenta Demo VIDEM 4K (30D RD Activo)',
-      phone: '+57 301 556 8904',
-      plan: 'Demo VIP',
-      price: 'Cortesía',
-      user: 'vip.8294@videm.tv',
-      pass: 'Videm4K.8294**',
-      rdEmail: 'ing.camilobohorqueze@gmail.com',
-      rdToken: '76N4SFYLKTKDADDLDIAGR6MDKCG7VQT2FMEGTQDQM3X5U2PFU6QQ',
-      status: 'Demo',
-      startDate: '2026-10-25T00:00:00',
-      endDate: '2026-12-24T23:59:59',
-      notes: ''
-    },
-    {
-      id: 'cli-003',
-      name: 'John Bedoya (Vecino Conjunto)',
-      phone: '160399999680633@lid',
-      plan: 'Pase Mensual Flex',
-      price: '$55.000 COP',
-      user: 'vip.9299@videm.tv',
-      pass: 'Videm4K.9299!',
-      rdEmail: 'ing.camilobohorquez.e@gmail.com',
-      rdToken: '5MDPKLAAN2KYABXWZ55Z5TIVQZWJRLZVWAOGLS62YBPPNVVHNMQA',
-      status: 'Activo',
-      startDate: '2026-10-26T19:00:00',
-      endDate: '2026-11-26T23:59:59',
-      notes: ''
-    }
-  ];
-  saveClientsToStorage();
-}
-
-function loadClientsFromStorage() {
-  // Limpiar versiones obsoletas de almacenamiento local
-  ['videm_admin_crm_clients_v1', 'videm_admin_crm_clients_v2', 'videm_admin_crm_clients_v3', 'videm_admin_crm_clients_v4', 'videm_admin_crm_clients_v5'].forEach(k => localStorage.removeItem(k));
-
-  let loaded = false;
-  const saved = localStorage.getItem(STORAGE_CLIENTS_KEY);
-  if (saved) {
-    try {
-      crmClients = JSON.parse(saved);
-      loaded = Array.isArray(crmClients) && crmClients.length > 0;
-    } catch (e) {
-      console.error('Error al parsear clientes locales', e);
-    }
-  }
-
-  if (!loaded) {
-    seedDefaultClients();
-    return;
-  }
-
-  // Las fechas y modificaciones guardadas por el usuario se respetan permanentemente
-}
-
-function resetToRealDates() {
-  seedDefaultClients();
-  renderCrmTable();
-  showToast('✅ Fechas reales sincronizadas: Camilo activo (26 Ene 2027), John Bedoya (26 Nov 2026).');
-}
-
-function saveClientsToStorage() {
-  localStorage.setItem(STORAGE_CLIENTS_KEY, JSON.stringify(crmClients));
-  updateMetrics();
-}
-
-// =========================================================================
-// 4. METRICS & COUNTERS
-// =========================================================================
-
-function updateMetrics() {
-  const activeCount = crmClients.filter(c => c.status === 'Activo').length;
-  const demoCount = crmClients.filter(c => c.status === 'Demo').length;
-  
-  // Próximos a vencer (< 7 días)
-  const now = new Date();
-  const sevenDaysFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-  const expiringSoonCount = crmClients.filter(c => {
-    const end = new Date(c.endDate);
-    return end > now && end <= sevenDaysFromNow;
-  }).length;
-
-  // Ingresos totales calculados
-  let revenue = 0;
-  crmClients.forEach(c => {
-    if (c.status === 'Activo') {
-      if (c.plan.includes('Anual')) revenue += 440000;
-      else if (c.plan.includes('Semestral')) revenue += 240000;
-      else if (c.plan.includes('Mensual')) revenue += 50000;
-    }
-  });
-
-  document.getElementById('kpiActiveClients').textContent = activeCount;
-  document.getElementById('kpiActiveDemos').textContent = demoCount;
-  document.getElementById('kpiExpiringSoon').textContent = expiringSoonCount;
-  document.getElementById('kpiTotalRevenue').textContent = '$' + revenue.toLocaleString('es-CO');
-}
-
-// =========================================================================
-// 5. LIVE COUNTDOWN & CRM TABLE RENDERING
-// =========================================================================
-
-function renderCrmTable() {
-  const tbody = document.getElementById('crmTableBody');
-  if (!tbody) return;
-
-  const searchTerm = (document.getElementById('crmSearch')?.value || '').toLowerCase().trim();
-  
-  const filtered = crmClients.filter(client => {
-    // Filtro por píldoras
-    if (currentFilter !== 'all' && client.status !== currentFilter) {
-      return false;
-    }
-    // Filtro por texto
-    if (searchTerm) {
-      const matchName = client.name.toLowerCase().includes(searchTerm);
-      const matchPhone = client.phone.toLowerCase().includes(searchTerm);
-      const matchUser = client.user.toLowerCase().includes(searchTerm);
-      const matchPlan = client.plan.toLowerCase().includes(searchTerm);
-      return matchName || matchPhone || matchUser || matchPlan;
-    }
-    return true;
-  });
-
-  if (filtered.length === 0) {
-    tbody.innerHTML = `
-      <tr>
-        <td colspan="7" style="text-align:center; padding: 32px; color: var(--text-muted);">
-          🔍 No se encontraron clientes con el filtro aplicado.
-        </td>
-      </tr>
-    `;
-    return;
-  }
-
-  tbody.innerHTML = filtered.map(client => {
-    const initials = client.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
-    const cleanPhone = client.phone.replace(/[^0-9]/g, '');
-
-    // Badges
-    let badgeClass = 'badge-active';
-    let statusText = '🟢 Activo';
-    if (client.status === 'Demo') {
-      badgeClass = 'badge-demo';
-      statusText = '🔵 Demo VIP';
-    } else if (client.status === 'Pendiente') {
-      badgeClass = 'badge-pending';
-      statusText = '🟡 Pendiente';
-    }
-
-    const endFormatted = new Date(client.endDate).toLocaleDateString('es-CO', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric'
-    });
-
-    const isLid = client.phone.includes('@lid') || cleanPhone.length > 13 || cleanPhone.startsWith('1522') || cleanPhone.startsWith('16039');
-    const phoneDisplay = isLid
-      ? `<span class="client-phone-link" style="color:var(--text-muted); cursor:help;" title="Identificador interno de privacidad WhatsApp (LID). Abre WhatsApp y busca directamente el chat de: ${escapeHtml(client.name)}">
-           🔒 ${escapeHtml(client.phone)} <span class="badge-lid">LID Privado</span>
-         </span>`
-      : `<a href="https://wa.me/${cleanPhone}" target="_blank" class="client-phone-link" title="Abrir chat en WhatsApp">
-           💬 ${escapeHtml(client.phone)}
-         </a>`;
-
-    const isAnnual = client.plan.includes('Anual');
-    const trancheTag = isAnnual
-      ? `<div class="badge-tranche" title="Estrategia RD: 180 días activos. El CRM te alertará 15 días antes para recargar el tramo 2 (180d) con la reserva.">⚡ Tramo 1/2 RD (180d)</div>`
-      : '';
-
-    return `
-      <tr data-client-id="${client.id}">
-        <td>
-          <div class="client-cell">
-            <div class="client-avatar">${initials}</div>
-            <div class="client-meta">
-              <span class="client-name">${escapeHtml(client.name)}</span>
-              ${phoneDisplay}
-            </div>
-          </div>
-        </td>
-        <td>
-          <strong>${escapeHtml(client.plan)}</strong>
-          <br><small style="color:var(--text-muted);">${escapeHtml(client.price || '')}</small>
-          ${trancheTag}
-        </td>
-        <td>
-          <code style="color:#00F0FF; font-size:0.8rem;">${escapeHtml(client.user)}</code>
-          <button type="button" class="btn-copy" style="padding:2px 6px; font-size:0.75rem; margin-left:4px;" onclick="copyText('${client.pass}', 'Contraseña copiada')" title="Copiar Contraseña">🔑</button>
-        </td>
-        <td>
-          <span class="badge ${badgeClass}">${statusText}</span>
-        <td>
-          <div class="countdown-cell" id="countdown-cell-${client.id}">
-            <span class="countdown-timer" id="timer-${client.id}">Calculando...</span>
-            ${client.plan.includes('Anual') ? `
-              <div class="countdown-dual-bars" style="display:flex; gap:3px; width:100%; margin-top:4px;" title="2 Tramos Real-Debrid de 180 días (Total 360d)">
-                <div class="countdown-progress-bg" style="flex:1;" title="Tramo 1 (180d RD Activo)">
-                  <div class="countdown-progress-bar" id="bar-${client.id}-t1" style="width: 100%;"></div>
-                </div>
-                <div class="countdown-progress-bg" style="flex:1;" title="Tramo 2 (180d RD Reserva)">
-                  <div class="countdown-progress-bar" id="bar-${client.id}-t2" style="width: 100%;"></div>
-                </div>
-              </div>
-              <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:var(--text-muted); margin-top:2px;">
-                <span id="scale-label-${client.id}">Escala 360d (2x180d)</span>
-              </div>
-            ` : `
-              <div class="countdown-progress-bg" style="margin-top:4px;" title="Escala base 180 días Real-Debrid">
-                <div class="countdown-progress-bar" id="bar-${client.id}" style="width: 100%;"></div>
-              </div>
-              <div style="display:flex; justify-content:space-between; font-size:0.68rem; color:var(--text-muted); margin-top:2px;">
-                <span id="scale-label-${client.id}">Base 180d RD</span>
-              </div>
-            `}
-          </div>
-        </td>
-        <td>
-          <div style="display:flex; align-items:center; gap:6px;">
-            <span style="font-size:0.85rem; font-weight:600; cursor:pointer;" onclick="quickEditDatePrompt('${client.id}')" title="Clic para modificar fecha de vencimiento">${endFormatted}</span>
-            <button type="button" class="btn btn-outline btn-sm" style="padding:1px 5px; font-size:0.7rem; border-color:rgba(0,240,255,0.25);" onclick="quickEditDatePrompt('${client.id}')" title="Modificar fecha de expiración">📅</button>
-          </div>
-        </td>
-        <td class="text-right">
-          <div class="action-buttons">
-            <button class="btn btn-outline btn-sm" style="color:#00F0FF; border-color:rgba(0,240,255,0.3);" onclick="quickLinkClientTv('${client.id}')" title="Vincular Smart TV a este cliente en 1 Clic">
-              📺 TV
-            </button>
-            <button class="btn btn-secondary btn-sm" onclick="openClientDetailModal('${client.id}')" title="Ver Ficha Técnica 360°">
-              👁️ Ficha
-            </button>
-            <button class="btn btn-outline btn-sm" onclick="quickExtendPrompt('${client.id}')" title="Renovar o Sumar Días">
-              🔄
-            </button>
-            <button class="btn btn-outline btn-sm" style="color:#EF4444;" onclick="deleteClientPrompt('${client.id}')" title="Eliminar Cliente">
-              🗑️
-            </button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join('');
-
-  updateAllCountdowns();
-  populateLinkTargetAccounts();
-}
-
-function startLiveCountdowns() {
-  updateAllCountdowns();
-  setInterval(updateAllCountdowns, 1000);
-}
-
-function updateAllCountdowns() {
-  const now = new Date().getTime();
-  const MS_DAY = 1000 * 60 * 60 * 24;
-  const STANDARD_BASE_DAYS = 180; // Medida estándar Real-Debrid
-
-  crmClients.forEach(client => {
-    const timerEl = document.getElementById(`timer-${client.id}`);
-    if (!timerEl) return;
-
-    const end = new Date(client.endDate).getTime();
-    const remaining = end - now;
-    const isAnnual = (client.plan || '').toLowerCase().includes('anual');
-
-    if (remaining <= 0) {
-      timerEl.textContent = '⛔ VENCIDO';
-      timerEl.style.color = '#EF4444';
-      if (isAnnual) {
-        const b1 = document.getElementById(`bar-${client.id}-t1`);
-        const b2 = document.getElementById(`bar-${client.id}-t2`);
-        if (b1) { b1.style.width = '0%'; b1.className = 'countdown-progress-bar danger'; }
-        if (b2) { b2.style.width = '0%'; b2.className = 'countdown-progress-bar danger'; }
-      } else {
-        const barEl = document.getElementById(`bar-${client.id}`);
-        if (barEl) { barEl.style.width = '0%'; barEl.className = 'countdown-progress-bar danger'; }
-      }
-      const scaleLabel = document.getElementById(`scale-label-${client.id}`);
-      if (scaleLabel) scaleLabel.textContent = 'Vencido';
-      return;
-    }
-
-    const remDays = remaining / MS_DAY;
-    const days = Math.floor(remDays);
-    const hours = Math.floor((remaining % MS_DAY) / (1000 * 60 * 60));
-    const minutes = Math.floor((remaining % (1000 * 60 * 60)) / (1000 * 60));
-    const seconds = Math.floor((remaining % (1000 * 60)) / 1000);
-
-    let displayStr = days > 0 ? `${days}d ${hours}h ${minutes}m ${seconds}s` : `${hours}h ${minutes}m ${seconds}s`;
-    timerEl.textContent = displayStr;
-
-    // Actualizar etiqueta descriptiva de escala
-    const scaleLabel = document.getElementById(`scale-label-${client.id}`);
-    if (scaleLabel) {
-      if (isAnnual) {
-        scaleLabel.textContent = `${days}d de 360d (2x180d RD)`;
-      } else {
-        const pctVal = Math.round((remDays / STANDARD_BASE_DAYS) * 100);
-        scaleLabel.textContent = `${days}d / 180d RD (${pctVal}%)`;
-      }
-    }
-
-    // Color por urgencia real de días:
-    // <= 5 días: peligro (rojo)
-    // <= 15 días: alerta de renovación (ámbar)
-    // > 15 días: saludable (verde/cian)
-    let colorClass = 'countdown-progress-bar';
-    if (days <= 5) {
-      colorClass = 'countdown-progress-bar danger';
-      timerEl.style.color = '#EF4444';
-    } else if (days <= 15) {
-      colorClass = 'countdown-progress-bar warning';
-      timerEl.style.color = '#F59E0B';
-    } else {
-      timerEl.style.color = '#00F0FF';
-    }
-
-    if (isAnnual) {
-      const b1 = document.getElementById(`bar-${client.id}-t1`);
-      const b2 = document.getElementById(`bar-${client.id}-t2`);
-      // Tramo 1: 0 - 180d
-      const t1Days = Math.min(remDays, 180);
-      const t1Pct = Math.max(0, Math.min(100, (t1Days / 180) * 100));
-      // Tramo 2: 181 - 360d
-      const t2Days = Math.max(0, remDays - 180);
-      const t2Pct = Math.max(0, Math.min(100, (t2Days / 180) * 100));
-
-      if (b1) {
-        b1.style.width = t1Pct + '%';
-        b1.className = colorClass;
-      }
-      if (b2) {
-        b2.style.width = t2Pct + '%';
-        b2.className = 'countdown-progress-bar';
-      }
-    } else {
-      const barEl = document.getElementById(`bar-${client.id}`);
-      if (barEl) {
-        // Escala sobre estándar Real-Debrid de 180 días
-        const pct = Math.max(0, Math.min(100, (remDays / STANDARD_BASE_DAYS) * 100));
-        barEl.style.width = pct + '%';
-        barEl.className = colorClass;
-      }
-    }
-  });
-}
-
-// Filtros de búsqueda
-function setFilter(filter, btn) {
-  currentFilter = filter;
-  document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  renderCrmTable();
-}
-
-function filterClients() {
-  renderCrmTable();
-}
-
-// =========================================================================
-// 6. VINCULADOR AUTÓNOMO SMART TV & DESPACHO
-// =========================================================================
+let countdownTimerStarted = false;
+let clockStarted = false;
 
 let lastDeliveryData = {
   name: 'Invitado Demo',
@@ -499,718 +31,973 @@ let lastDeliveryData = {
   accountEmail: 'vip.8294@videm.tv'
 };
 
-function populateLinkTargetAccounts() {
-  const select = document.getElementById('linkTargetSelect');
-  if (!select) return;
+function getApiBase() {
+  return (window.location.origin && window.location.origin.startsWith('http')) ? window.location.origin : 'https://videm.tv';
+}
 
-  const currentVal = select.value || 'demo';
-
-  // Demo siempre de primera
-  let html = `<option value="demo">🔵 Cuenta Demo VIDEM 4K (vip.8294@videm.tv) [Pase Cortesía]</option>`;
-
-  // Listar clientes activos y demos registrados en CRM
-  crmClients.forEach(c => {
-    if (c.id === 'cli-002') return; // ya representada en Demo
-    const badge = c.status === 'Demo' ? '🔵' : (c.status === 'Activo' ? '🟢' : '🟡');
-    html += `<option value="${c.id}">${badge} ${escapeHtml(c.name)} (${escapeHtml(c.user)}) [${escapeHtml(c.plan)}]</option>`;
+async function apiCall(payload) {
+  const res = await fetch(`${getApiBase()}/api/admin-crm`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+    },
+    body: JSON.stringify(payload)
   });
-
-  html += `<option value="manual">⚙️ Ingresar otra cuenta manual...</option>`;
-
-  select.innerHTML = html;
-  if ([...select.options].some(o => o.value === currentVal)) {
-    select.value = currentVal;
+  const data = await res.json();
+  if (res.status === 401 && payload.action !== 'login') {
+    handleAdminLogout();
+    throw new Error('Sesión expirada');
   }
+  return data;
 }
 
-function onLinkTargetSelectChange() {
-  const select = document.getElementById('linkTargetSelect');
-  const manualBox = document.getElementById('manualAccountFields');
-  if (!select || !manualBox) return;
+// =========================================================================
+// 1. AUTENTICACIÓN MULTI-ROL
+// =========================================================================
 
-  if (select.value === 'manual') {
-    manualBox.style.display = 'block';
-  } else {
-    manualBox.style.display = 'none';
-  }
-}
-
-function updateDemoLinkUrl(val) {
-  const code = (val || '').toUpperCase().trim();
-  const anchor = document.getElementById('stremioDirectAnchor');
-  if (anchor) {
-    if (code.length >= 4) {
-      anchor.href = `https://link.stremio.com/${code}`;
-      anchor.innerHTML = `<span>↗️ Abrir (${code}) en stremio.com/link</span>`;
-    } else {
-      anchor.href = 'https://link.stremio.com';
-      anchor.innerHTML = `<span>↗️ stremio.com/link (Respaldo)</span>`;
+function checkExistingAuth() {
+  const token = localStorage.getItem(STORAGE_TOKEN_KEY) || sessionStorage.getItem(STORAGE_TOKEN_KEY);
+  const userJson = localStorage.getItem(STORAGE_USER_KEY) || sessionStorage.getItem(STORAGE_USER_KEY);
+  if (token && userJson) {
+    try {
+      authToken = token;
+      currentUser = JSON.parse(userJson);
+      unlockDashboard();
+    } catch (e) {
+      handleAdminLogout();
     }
   }
 }
 
-function clearTvCodeInput() {
-  const input = document.getElementById('demoTvCode');
-  if (input) {
-    input.value = '';
-    input.focus();
+async function handleAdminLogin() {
+  const userEl = document.getElementById('adminUser');
+  const passEl = document.getElementById('adminPass');
+  const rememberEl = document.getElementById('rememberSession');
+  const errorMsg = document.getElementById('authErrorMsg');
+  const btn = document.getElementById('btnLoginSubmit');
+
+  const username = (userEl?.value || '').trim().toLowerCase();
+  const password = (passEl?.value || '').trim();
+  if (!username || !password) return;
+
+  if (btn) btn.disabled = true;
+  if (errorMsg) errorMsg.style.display = 'none';
+
+  try {
+    const data = await apiCall({ action: 'login', username, password });
+    if (!data.success) {
+      throw new Error(data.error || 'Credenciales inválidas');
+    }
+
+    authToken = data.token;
+    currentUser = data.user;
+    const store = rememberEl?.checked ? localStorage : sessionStorage;
+    store.setItem(STORAGE_TOKEN_KEY, authToken);
+    store.setItem(STORAGE_USER_KEY, JSON.stringify(currentUser));
+
+    unlockDashboard();
+    showToast(`🔓 Bienvenido/a, ${currentUser.full_name}`);
+  } catch (err) {
+    if (errorMsg) {
+      errorMsg.textContent = '⚠️ ' + err.message;
+      errorMsg.style.display = 'block';
+    }
+    passEl?.focus();
+    passEl?.select();
+  } finally {
+    if (btn) btn.disabled = false;
   }
-  const telemetry = document.getElementById('linkLiveTelemetryBox');
-  if (telemetry) telemetry.style.display = 'none';
-  showToast('🧹 Campo de código limpio. Listo para nuevo TV.');
 }
 
-async function executeAutonomousLink() {
-  const codeInput = document.getElementById('demoTvCode');
-  const code = (codeInput?.value || '').toUpperCase().trim();
-  const btn = document.getElementById('btnLinkDemo');
-  const btnText = document.getElementById('btnLinkDemoText');
-  const telemetryBox = document.getElementById('linkLiveTelemetryBox');
+function unlockDashboard() {
+  const authModal = document.getElementById('adminAuthModal');
+  const adminApp = document.getElementById('adminApp');
+  if (authModal) authModal.style.display = 'none';
+  if (adminApp) adminApp.style.display = 'block';
 
-  if (!code || code.length < 4) {
-    showToast('⚠️ Ingresa el código de 4 a 6 letras del televisor');
-    codeInput?.focus();
+  setupRoleUI();
+  if (!clockStarted) { startLiveClock(); clockStarted = true; }
+  if (!countdownTimerStarted) { startLiveCountdowns(); countdownTimerStarted = true; }
+  generateAutoClientCredentials();
+  refreshBootstrapData(false);
+}
+
+function handleAdminLogout() {
+  localStorage.removeItem(STORAGE_TOKEN_KEY);
+  localStorage.removeItem(STORAGE_USER_KEY);
+  sessionStorage.removeItem(STORAGE_TOKEN_KEY);
+  sessionStorage.removeItem(STORAGE_USER_KEY);
+  location.reload();
+}
+
+function togglePassVisibility(inputId) {
+  const input = document.getElementById(inputId);
+  if (input) input.type = input.type === 'password' ? 'text' : 'password';
+}
+
+// =========================================================================
+// 2. CONFIGURACIÓN DE INTERFAZ Y PESTAÑAS POR ROL
+// =========================================================================
+
+function setupRoleUI() {
+  const role = currentUser?.role || 'advisor';
+  const tabsEl = document.getElementById('roleTabsContainer');
+  const badgeEl = document.getElementById('activeUserBadge');
+  const subtitleEl = document.getElementById('headerRoleSubtitle');
+  const n8nBtn = document.getElementById('btnHeaderN8n');
+  const cdnPill = document.getElementById('pillCdnStatus');
+  const exportTools = document.getElementById('superAdminExportTools');
+
+  const roleLabels = {
+    superadmin: '👑 SUPER ADMIN',
+    finance_ops: '💼 FINANZAS & CONTROL',
+    advisor: '🤝 PORTAL COMERCIAL'
+  };
+
+  if (badgeEl) badgeEl.innerHTML = `<span>${roleLabels[role] || '👤'} · ${escapeHtml(currentUser.full_name)}</span>`;
+  if (subtitleEl) subtitleEl.textContent = role === 'finance_ops' ? 'FINANZAS & ACTIVACIONES' : (role === 'advisor' ? 'PORTAL ASESOR COMERCIAL' : 'SUPER ADMIN COMMAND');
+
+  if (n8nBtn) n8nBtn.style.display = role === 'superadmin' ? 'inline-flex' : 'none';
+  if (cdnPill) cdnPill.style.display = role === 'advisor' ? 'none' : 'inline-flex';
+  if (exportTools) exportTools.style.display = role === 'superadmin' ? 'flex' : 'none';
+
+  let tabs = [];
+  if (role === 'superadmin') {
+    tabs = [
+      { id: 'tab-operations', label: '⚡ Operaciones & Aprovisionar' },
+      { id: 'tab-finance', label: '💼 Finanzas & Aprobaciones' },
+      { id: 'tab-crm', label: '👥 CRM Clientes' },
+      { id: 'tab-commissions', label: '💸 Comisiones & Equipo' },
+      { id: 'tab-referrals', label: '🎁 Referidos & Proveedores' }
+    ];
+  } else if (role === 'finance_ops') {
+    // Natalia aterriza directo en su Bandeja de Finanzas & Aprobaciones
+    tabs = [
+      { id: 'tab-finance', label: '💼 Bandeja Finanzas & Aprobaciones' },
+      { id: 'tab-operations', label: '✨ Crear & Aprovisionar (Guía)' },
+      { id: 'tab-crm', label: '👥 CRM Clientes' },
+      { id: 'tab-commissions', label: '💸 Comisiones & Equipo' },
+      { id: 'tab-referrals', label: '🎁 Referidos & Proveedores' }
+    ];
+  } else {
+    // Asesor Comercial: SOLO ventas y su cartera (CERO acceso técnico)
+    tabs = [
+      { id: 'tab-advisor-sales', label: '📝 Registrar Venta & Mi Cartera' }
+    ];
+    // Preseleccionar región del asesor
+    const advReg = document.getElementById('advClientRegion');
+    if (advReg && ['CO', 'ES', 'US'].includes(currentUser.region)) {
+      advReg.value = currentUser.region;
+    }
+  }
+
+  if (tabsEl) {
+    tabsEl.innerHTML = tabs.map((t, idx) => `
+      <button type="button" class="role-tab-btn ${idx === 0 ? 'active' : ''}" data-tab="${t.id}" onclick="switchTab('${t.id}', this)">
+        ${t.label}
+      </button>
+    `).join('');
+  }
+
+  switchTab(tabs[0].id);
+}
+
+function switchTab(tabId, btnEl) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  const target = document.getElementById(tabId);
+  if (target) target.classList.add('active');
+
+  document.querySelectorAll('.role-tab-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
+  });
+  if (btnEl) btnEl.classList.add('active');
+}
+
+// =========================================================================
+// 3. SINCRONIZACIÓN CON SUPABASE (/api/admin-crm)
+// =========================================================================
+
+async function refreshBootstrapData(notify = false) {
+  try {
+    const data = await apiCall({ action: 'bootstrap' });
+    if (!data.success) throw new Error(data.error || 'Error al cargar datos');
+
+    dbReady = Boolean(data.dbReady);
+    const setupBanner = document.getElementById('dbSetupBanner');
+    if (setupBanner) setupBanner.style.display = dbReady ? 'none' : 'block';
+
+    crmTeam = Array.isArray(data.team) ? data.team : [];
+    crmClients = Array.isArray(data.clients) ? data.clients : [];
+    crmPayments = Array.isArray(data.payments) ? data.payments : [];
+    crmReferrals = Array.isArray(data.referrals) ? data.referrals : [];
+    crmExpenses = Array.isArray(data.expenses) ? data.expenses : [];
+    rdBonusReserveEur = Number(data.rdBonusReserveEur || 0);
+    totalBonusDaysPending = Number(data.totalBonusDaysPending || 0);
+
+    if (currentUser?.role === 'advisor') {
+      renderAdvisorDashboard();
+    } else {
+      populateAdvisorAndReferrerSelects();
+      populateLinkTargetAccounts();
+      renderFinanceDashboard();
+      renderCrmTable();
+      renderCommissionsDashboard();
+      renderReferralsAndExpenses();
+      updateCrmMetrics();
+      refreshDemoLiveStatus(false);
+    }
+
+    if (notify) showToast('🔄 Datos sincronizados en vivo con Supabase');
+  } catch (err) {
+    console.error('Bootstrap error:', err);
+    if (notify) showToast('⚠️ ' + err.message);
+  }
+}
+
+// =========================================================================
+// 4. PANEL DE FINANZAS & APROBACIONES (NATALIA & SUPER ADMIN)
+// =========================================================================
+
+function formatCurrency(amount, currency) {
+  const val = Number(amount || 0);
+  if (currency === 'EUR') return val.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  if (currency === 'USD') return '$' + val.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD';
+  return '$' + Math.round(val).toLocaleString('es-CO') + ' COP';
+}
+
+function renderFinanceDashboard() {
+  // 1. Banner Reserva RD No Tocar
+  const resEurEl = document.getElementById('kpiRdReserveEur');
+  const resDaysEl = document.getElementById('kpiRdReserveDays');
+  if (resEurEl) resEurEl.textContent = formatCurrency(rdBonusReserveEur, 'EUR');
+  if (resDaysEl) resDaysEl.textContent = `${totalBonusDaysPending} días bono pendientes de recarga RD`;
+
+  // 2. Totales por Empresa y Moneda
+  let sasIn = 0, sasOut = 0, sasCommPend = 0;
+  let eurIn = 0, eurOut = 0, eurCommPend = 0;
+  let usdIn = 0, usdOut = 0, usdCommPend = 0;
+
+  crmPayments.forEach(p => {
+    if (p.status !== 'approved') return;
+    const amt = Number(p.amount || 0);
+    const comm = p.commission_status === 'pending_payout' ? Number(p.commission_amount || 0) : 0;
+    if (p.currency === 'COP') { sasIn += amt; sasCommPend += comm; }
+    else if (p.currency === 'EUR') { eurIn += amt; eurCommPend += comm; }
+    else if (p.currency === 'USD') { usdIn += amt; usdCommPend += comm; }
+  });
+
+  crmExpenses.forEach(e => {
+    const amt = Number(e.amount || 0);
+    if (e.currency === 'COP') sasOut += amt;
+    else if (e.currency === 'EUR') eurOut += amt;
+    else if (e.currency === 'USD') usdOut += amt;
+  });
+
+  const pendingPayments = crmPayments.filter(p => p.status === 'pending');
+
+  const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  setTxt('kpiSasNet', formatCurrency(sasIn - sasOut, 'COP'));
+  setTxt('kpiSasDetail', `Ingresos: ${formatCurrency(sasIn, 'COP')} • Egresos: ${formatCurrency(sasOut, 'COP')} • Comis. Pend.: ${formatCurrency(sasCommPend, 'COP')}`);
+
+  const eurFree = eurIn - eurOut - rdBonusReserveEur;
+  setTxt('kpiLlcEurNet', formatCurrency(eurFree, 'EUR'));
+  setTxt('kpiLlcEurDetail', `Ingresos: ${formatCurrency(eurIn, 'EUR')} • Egresos: ${formatCurrency(eurOut, 'EUR')} • Reserva RD: -${formatCurrency(rdBonusReserveEur, 'EUR')}`);
+
+  setTxt('kpiLlcUsdNet', formatCurrency(usdIn - usdOut, 'USD'));
+  setTxt('kpiLlcUsdDetail', `Ingresos: ${formatCurrency(usdIn, 'USD')} • Egresos: ${formatCurrency(usdOut, 'USD')} • Comis. Pend.: ${formatCurrency(usdCommPend, 'USD')}`);
+
+  setTxt('kpiPendingApprovals', pendingPayments.length);
+
+  // 3. Bandeja de Pagos Pendientes
+  const listEl = document.getElementById('pendingApprovalsList');
+  if (listEl) {
+    if (pendingPayments.length === 0) {
+      listEl.innerHTML = `<p style="color:#10B981; font-size:0.88rem; padding:10px 0;">✅ Todo al día: no hay pagos pendientes de aprobación.</p>`;
+    } else {
+      listEl.innerHTML = pendingPayments.map(p => {
+        const advisor = crmTeam.find(t => t.id === p.advisor_id);
+        const typeTag = p.payment_type === 'renewal' ? '🔄 Renovación' : '🆕 Venta Nueva';
+        const refTag = p.is_referral_first_month ? ' · <strong style="color:#FBBF24;">🎁 Referido (+30d al referente, 0 comisión Mes 1)</strong>' : '';
+        return `
+          <div class="approval-card">
+            <div>
+              <div style="font-size:0.95rem; font-weight:700; color:#FFF;">
+                ${escapeHtml(p.client_name || 'Cliente')} — <span style="color:#00F0FF;">${formatCurrency(p.amount, p.currency)}</span>
+              </div>
+              <div style="font-size:0.8rem; color:#CBD5E1; margin-top:4px;">
+                ${typeTag} • <strong>${escapeHtml(p.plan)}</strong> • ${escapeHtml(p.gateway || '')} ${p.reference ? `(Ref: <code>${escapeHtml(p.reference)}</code>)` : ''}
+              </div>
+              <div style="font-size:0.78rem; color:var(--text-muted); margin-top:3px;">
+                Empresa: <strong>${p.entity === 'levanna_llc' ? 'Levanna LLC' : 'Levanna S.A.S.'}</strong>
+                ${advisor ? ` • Asesor: <strong>${escapeHtml(advisor.full_name)}</strong> (Comisión: ${formatCurrency(p.commission_amount, p.currency)})` : ''}
+                ${refTag}
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-success btn-sm" onclick="approvePayment('${p.id}')">✅ Confirmar Pago & Activar</button>
+              <button class="btn btn-danger btn-sm" onclick="rejectPayment('${p.id}')">✕ Rechazar</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // 4. Tabla Historial de Pagos
+  const histEl = document.getElementById('paymentsHistoryBody');
+  if (histEl) {
+    const recent = crmPayments.slice(0, 25);
+    if (recent.length === 0) {
+      histEl.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--text-muted);">Sin pagos registrados aún.</td></tr>`;
+    } else {
+      histEl.innerHTML = recent.map(p => {
+        const dt = new Date(p.created_at).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
+        const stBadge = p.status === 'approved' ? '<span class="badge badge-active">🟢 Aprobado</span>' : (p.status === 'rejected' ? '<span class="badge badge-danger">🔴 Rechazado</span>' : '<span class="badge badge-pending">🟡 Pendiente</span>');
+        const commTxt = Number(p.commission_amount) > 0
+          ? `${formatCurrency(p.commission_amount, p.currency)} <small style="color:${p.commission_status === 'paid' ? '#10B981' : '#FBBF24'};">(${p.commission_status === 'paid' ? 'Pagada' : 'Pend.'})</small>`
+          : '<span style="color:var(--text-muted);">$0</span>';
+        return `
+          <tr>
+            <td>${dt}</td>
+            <td><strong>${escapeHtml(p.client_name || '-')}</strong></td>
+            <td>${p.payment_type === 'renewal' ? '🔄' : '🆕'} ${escapeHtml(p.plan)}</td>
+            <td>${p.entity === 'levanna_llc' ? 'Levanna LLC' : 'Levanna S.A.S.'} <small style="color:var(--text-muted);">(${escapeHtml(p.gateway || '')})</small></td>
+            <td><strong>${formatCurrency(p.amount, p.currency)}</strong></td>
+            <td>${commTxt}</td>
+            <td>${stBadge}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+}
+
+async function approvePayment(paymentId) {
+  if (!confirm('¿Confirmas que el dinero ingresó a la cuenta de Levanna y deseas activar/renovar al cliente?')) return;
+  try {
+    showToast('⏳ Aprobando pago y aplicando comisiones/referidos...');
+    const res = await apiCall({ action: 'approve_payment', payment_id: paymentId });
+    if (!res.success) throw new Error(res.error);
+    showToast('✅ Pago aprobado. Cliente activado y comisiones actualizadas.');
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function rejectPayment(paymentId) {
+  if (!confirm('¿Rechazar este registro de pago?')) return;
+  try {
+    const res = await apiCall({ action: 'reject_payment', payment_id: paymentId });
+    if (!res.success) throw new Error(res.error);
+    showToast('🔴 Pago marcado como rechazado.');
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+// =========================================================================
+// 5. COMISIONES & EQUIPO COMERCIAL
+// =========================================================================
+
+function renderCommissionsDashboard() {
+  const container = document.getElementById('advisorCommissionsSummary');
+  if (!container) return;
+
+  const advisors = crmTeam.filter(t => t.role === 'advisor');
+  if (advisors.length === 0) {
+    container.innerHTML = `<p style="color:var(--text-muted);">No hay asesores registrados aún.</p>`;
     return;
   }
 
-  // 1. Determinar cuenta destino (Demo, Cliente CRM o Manual)
-  const targetSelect = document.getElementById('linkTargetSelect');
-  const targetVal = targetSelect ? targetSelect.value : 'demo';
+  container.innerHTML = advisors.map(adv => {
+    const advPayments = crmPayments.filter(p => p.advisor_id === adv.id && p.status === 'approved');
+    const pendingList = advPayments.filter(p => p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0);
+    const paidList = advPayments.filter(p => p.commission_status === 'paid');
 
-  let targetUser = '';
-  let targetPass = '';
-  let targetName = 'Cuenta Demo';
-  let targetPhone = '';
-  let targetClientObj = null;
-
-  if (targetVal === 'demo') {
-    targetUser = 'vip.8294@videm.tv';
-    targetPass = 'Videm4K.8294**';
-    targetName = 'Pase Demo Cortesía VIDEM';
-    targetPhone = '573015568904';
-  } else if (targetVal === 'manual') {
-    targetUser = (document.getElementById('manualStremioUser')?.value || '').trim();
-    targetPass = (document.getElementById('manualStremioPass')?.value || '').trim();
-    targetName = targetUser;
-    if (!targetUser || !targetPass) {
-      showToast('⚠️ Ingresa el usuario y contraseña de la cuenta manual');
-      return;
-    }
-  } else {
-    // Cliente del CRM
-    targetClientObj = crmClients.find(c => c.id === targetVal);
-    if (!targetClientObj) {
-      showToast('⚠️ Cliente no encontrado en el CRM');
-      return;
-    }
-    targetUser = targetClientObj.user;
-    targetPass = targetClientObj.pass;
-    targetName = targetClientObj.name;
-    targetPhone = targetClientObj.phone;
-  }
-
-  // Feedback en botón
-  if (btn) btn.disabled = true;
-  if (btnText) btnText.textContent = '⏳ Vinculando TV en vivo...';
-  const t0 = performance.now();
-
-  try {
-    // PASO A: Autenticarse en Stremio para obtener authKey
-    const loginRes = await fetch('https://api.strem.io/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: targetUser, password: targetPass })
-    });
-    const loginData = await loginRes.json();
-    const authKey = loginData.result?.authKey;
-
-    if (!authKey) {
-      throw new Error(loginData.error?.message || 'Error al iniciar sesión en Stremio con ' + targetUser);
-    }
-
-    // PASO A.1: Si es la cuenta Demo, asegurar AUTOMÁTICAMENTE la señal y el Addon Maestro VIDEM
-    if (targetVal === 'demo') {
-      try {
-        // 1. Encender la señal del Proxy Maestro en tiempo real
-        const apiBase = (window.location.origin && window.location.origin.startsWith('http')) ? window.location.origin : 'https://videm.tv';
-        await fetch(`${apiBase}/api/toggle-demo-signal`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'restore' })
-        }).catch(() => {});
-
-        // 2. Asegurar que el addon VIDEM 4K Cinema esté registrado en la cuenta
-        const getRes = await fetch('https://api.strem.io/api/addonCollectionGet', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ authKey, type: 'AddonCollectionGet' })
-        });
-        const getData = await getRes.json();
-        const existingAddons = getData.result?.addons || [];
-        const hasVidem = existingAddons.some(a => a.manifest?.id === 'tv.videm.cinema');
-
-        if (!hasVidem) {
-          console.log('🔄 Addon VIDEM 4K Cinema no presente. Auto-instalando en Stremio Cloud...');
-          const videmManifest = {
-            id: 'tv.videm.cinema',
-            version: '1.1.0',
-            name: 'VIDEM 4K Cinema',
-            description: 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Multi-Engine Latino & Asian Cinema)',
-            resources: ['stream'],
-            types: ['movie', 'series', 'anime'],
-            idPrefixes: ['tt', 'kitsu', 'tmdb:'],
-            catalogs: [],
-            background: 'https://videm.tv/assets/images/plan_lluvia_bogota_cine.jpg',
-            logo: 'https://videm.tv/assets/icons/icon-192.png',
-            behaviorHints: { configurable: false, configurationRequired: false }
-          };
-          const cleanAddons = existingAddons.filter(a => a.manifest?.id !== 'tv.videm.cinema');
-          cleanAddons.push({
-            transportUrl: 'https://videm.tv/api/addon/manifest.json',
-            transportName: 'http',
-            manifest: videmManifest
-          });
-          await fetch('https://api.strem.io/api/addonCollectionSet', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ authKey, type: 'AddonCollectionSet', addons: cleanAddons })
-          });
-          console.log('✅ Addon VIDEM 4K Cinema instalado con éxito.');
-        }
-
-        const badge = document.getElementById('demoStatusBadge');
-        if (badge) {
-          badge.innerHTML = '<span class="pulsing-dot green"></span><span>Demo 30D Online</span>';
-          badge.style.color = '#10B981';
-          badge.style.borderColor = 'rgba(16,185,129,0.3)';
-        }
-        const label = document.getElementById('demoStreamLabel');
-        if (label) label.textContent = 'Señal activa a 80 Mbps Remux';
-      } catch(addonErr) {
-        console.warn('Advertencia en preparación de addons:', addonErr);
-      }
-    }
-
-    // PASO B: Vincular directamente mediante la API interna de Stremio Link
-    let linkSuccess = false;
-    let errorDetail = '';
-
-    try {
-      const linkRes = await fetch(`https://link.stremio.com/api/write?code=${code}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ authKey })
-      });
-      const linkData = await linkRes.json();
-      if (linkData.success) {
-        linkSuccess = true;
-      } else {
-        errorDetail = linkData.error?.message || 'Código rechazado por Stremio';
-      }
-    } catch (corsErr) {
-      console.warn('Direct fetch error, probando proxy local en serve.js...', corsErr);
-      // Fallback a través del backend local si el navegador bloquea
-      const srvRes = await fetch('/api/link-device', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, authKey })
-      });
-      const srvData = await srvRes.json();
-      if (srvData.success) {
-        linkSuccess = true;
-      } else {
-        errorDetail = srvData.error || 'Fallo de enlace en proxy';
-      }
-    }
-
-    if (!linkSuccess) {
-      throw new Error(errorDetail || 'No se pudo vincular el código. Verifica que el TV siga en la pantalla de enlace.');
-    }
-
-    const elapsed = ((performance.now() - t0) / 1000).toFixed(2) + 's';
-
-    // Guardar estado de entrega para WhatsApp
-    lastDeliveryData = {
-      name: targetName,
-      phone: targetPhone,
-      code: code,
-      accountName: targetName,
-      accountEmail: targetUser
+    // Agrupar por moneda
+    const sumByCurr = (list) => {
+      const map = {};
+      list.forEach(p => { map[p.currency] = (map[p.currency] || 0) + Number(p.commission_amount || 0); });
+      const entries = Object.entries(map);
+      return entries.length ? entries.map(([c, v]) => formatCurrency(v, c)).join(' + ') : '0';
     };
 
-    if (targetVal === 'demo') {
-      localStorage.setItem('videm_active_demo_tv_authKey', authKey);
-      localStorage.setItem('videm_active_demo_tv_code', code);
-    }
+    const pendingIds = pendingList.map(p => p.id);
+    const tierBadge = adv.tier === 'partner_es' ? '🇪🇸 Socio ES (Renov. 100%)' : `🤝 Asesor ${adv.region} (Renov. ${Math.round(Number(adv.renewal_rate || 0.7) * 100)}%)`;
 
-    // Actualizar notas del cliente si es del CRM
-    if (targetClientObj) {
-      const nowStr = new Date().toLocaleDateString('es-CO') + ' ' + new Date().toLocaleTimeString('es-CO');
-      targetClientObj.notes = (targetClientObj.notes || '') + `\n[${nowStr}] 📺 Smart TV vinculada en vivo con código ${code}.`;
-      saveClientsToStorage();
-    }
+    return `
+      <div class="approval-card" style="border-color:rgba(0,240,255,0.25);">
+        <div>
+          <div style="font-size:0.95rem; font-weight:700; color:#FFF;">${escapeHtml(adv.full_name)} <code style="font-size:0.75rem; color:#00F0FF;">@${escapeHtml(adv.username)}</code></div>
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-top:3px;">${tierBadge} • Código: <strong>${escapeHtml(adv.advisor_code || '-')}</strong></div>
+          <div style="font-size:0.82rem; margin-top:6px;">
+            <span style="color:#FBBF24; font-weight:700;">Pendiente por pagar: ${sumByCurr(pendingList)}</span>
+            <span style="color:var(--text-muted); margin:0 8px;">|</span>
+            <span style="color:#10B981;">Pagado histórico: ${sumByCurr(paidList)}</span>
+          </div>
+        </div>
+        <div>
+          ${pendingIds.length > 0
+            ? `<button class="btn btn-success btn-sm" onclick="payAdvisorCommissions('${adv.id}', '${escapeHtml(adv.full_name)}')">💳 Liquidar (${pendingIds.length})</button>`
+            : `<span class="badge badge-active">Al día</span>`
+          }
+        </div>
+      </div>
+    `;
+  }).join('');
+}
 
-    // Desplegar telemetría en vivo
-    if (telemetryBox) {
-      telemetryBox.style.display = 'block';
-      const titleEl = document.getElementById('telemetryTitle');
-      const latencyEl = document.getElementById('telemetryLatency');
-      const detailEl = document.getElementById('telemetryDetail');
+async function payAdvisorCommissions(advisorId, advisorName) {
+  const pendingIds = crmPayments
+    .filter(p => p.advisor_id === advisorId && p.status === 'approved' && p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0)
+    .map(p => p.id);
 
-      if (titleEl) titleEl.textContent = `🎉 ¡Televisor (${code}) Vinculado con Éxito!`;
-      if (latencyEl) latencyEl.textContent = `Latencia: ${elapsed}`;
-      if (detailEl) {
-        detailEl.innerHTML = `Sincronizado a: <strong>${escapeHtml(targetName)}</strong> (<code>${escapeHtml(targetUser)}</code>).<br>El televisor ya cargó en vivo el catálogo 4K Remux a 80 Mbps sin compresión.`;
-      }
-    }
+  if (pendingIds.length === 0) return;
+  const note = prompt(`💳 Liquidar ${pendingIds.length} comisión(es) a ${advisorName}.\n\nIngresa referencia de transferencia / nota (opcional):`, 'Transferencia bancaria corte');
+  if (note === null) return;
 
-    showToast(`🚀 ¡Éxito! Pantalla (${code}) enlazada a ${targetName} en ${elapsed}`);
-
+  try {
+    const res = await apiCall({ action: 'pay_commissions', payment_ids: pendingIds, note });
+    if (!res.success) throw new Error(res.error);
+    showToast(`✅ Comisiones liquidadas para ${advisorName}`);
+    await refreshBootstrapData(false);
   } catch (err) {
-    console.error('Error al vincular TV:', err);
     showToast('⚠️ ' + err.message);
-  } finally {
-    if (btn) btn.disabled = false;
-    if (btnText) btnText.textContent = '🚀 Vincular TV en Vivo';
   }
 }
 
-function quickLinkClientTv(clientId) {
-  const client = crmClients.find(c => c.id === clientId);
-  if (!client) return;
-
-  const select = document.getElementById('linkTargetSelect');
-  if (select) {
-    select.value = clientId;
-    onLinkTargetSelectChange();
-  }
-
-  // Scroll suave al card de vinculación
-  const card = document.getElementById('cardDemoActivator');
-  if (card) {
-    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  // Focalizar input del código
-  const codeInput = document.getElementById('demoTvCode');
-  if (codeInput) {
-    codeInput.value = '';
-    codeInput.focus();
-  }
-
-  showToast(`📺 Cliente "${client.name}" seleccionado. Ingresa las 4 letras de su televisor.`);
-}
-
-function openWhatsAppDeliveryChat() {
-  const { name, phone } = lastDeliveryData;
-  const cleanPhone = (phone || '').replace(/[^0-9]/g, '');
-  const message = getFormattedDeliveryMessage();
-
-  if (cleanPhone && cleanPhone.length >= 10 && !cleanPhone.includes('lid')) {
-    const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
-    window.open(url, '_blank');
-  } else {
-    // Copiar y avisar
-    copyText(message, 'Mensaje de entrega copiado. Pégalo en el chat de ' + name);
-  }
-}
-
-function copyDeliverySuccessMessage() {
-  const message = getFormattedDeliveryMessage();
-  copyText(message, 'Mensaje de Confirmación copiado al portapapeles');
-}
-
-function getFormattedDeliveryMessage() {
-  const { name } = lastDeliveryData;
-  const firstName = name.split(' ')[0] || 'Estimado';
-  return `✦ *VIDEM TECH CONCIERGE | Activación Exitosa* 🍿🎬\n\n¡Listo, ${firstName}! Tu televisor ya quedó enlazado a nuestra infraestructura privada de alta fidelidad.\n\n📺 *¿Qué verás en tu pantalla en este momento?*\n1. Todo el catálogo organizado por tendencias y estrenos 2024/2026.\n2. Al abrir cualquier título, selecciona en la parte superior el primer enlace con la etiqueta *[RD+]*.\n3. Calidad nativa 4K Remux de 40 a 80 Mbps con audio envolvente Dolby Atmos / Dolby Vision.\n\n¡Enciende esa barra de sonido y disfruta la función! Quedo a tu entera disposición aquí en el chat para cualquier inquietud técnica.`;
-}
-
-async function toggleDemoStream(action) {
-  const label = document.getElementById('demoStreamLabel');
-  const badge = document.getElementById('demoStatusBadge');
-  
-  showToast(action === 'cut' ? '⏳ Cortando señal en vivo de la cuenta Demo...' : '⏳ Restaurando señal 4K Remux en cuenta Demo...');
+async function createTeamMember() {
+  const full_name = document.getElementById('memberFullName').value.trim();
+  const username = document.getElementById('memberUsername').value.trim().toLowerCase();
+  const password = document.getElementById('memberPassword').value.trim();
+  const region = document.getElementById('memberRegion').value;
+  const tier = document.getElementById('memberTier').value;
+  const advisor_code = document.getElementById('memberCode').value.trim();
 
   try {
-    const savedAuthKey = localStorage.getItem('videm_active_demo_tv_authKey') || '';
-
-    // 1. Invocar el Conmutador de Control Total VIDEM
-    const apiBase = (window.location.origin && window.location.origin.startsWith('http')) ? window.location.origin : 'https://videm.tv';
-    const res = await fetch(`${apiBase}/api/toggle-demo-signal`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, authKey: savedAuthKey })
+    const res = await apiCall({
+      action: 'create_team_member',
+      full_name,
+      username,
+      password,
+      role: 'advisor',
+      tier,
+      region,
+      renewal_rate: tier === 'partner_es' ? 1.0 : 0.7,
+      advisor_code: advisor_code || `${region}-${username.toUpperCase()}`
     });
-    const resData = await res.json();
-
-    if (action === 'cut') {
-      localStorage.removeItem('videm_active_demo_tv_authKey');
-      if (label) label.textContent = '⛔ Señal Cortada (Proxy apagado y CDN purgado)';
-      if (badge) {
-        badge.innerHTML = '<span class="pulsing-dot" style="background:#EF4444; box-shadow:0 0 8px #EF4444;"></span><span>Demo Desactivada</span>';
-        badge.style.color = '#EF4444';
-        badge.style.borderColor = 'rgba(239,68,68,0.4)';
-      }
-      showToast('🔒 Acceso Demo cortado con éxito: CDN congelado y señal VIDEM apagada en 0 segundos.');
-    } else {
-      if (label) label.textContent = 'Señal activa a 80 Mbps Remux';
-      if (badge) {
-        badge.innerHTML = '<span class="pulsing-dot green"></span><span>Demo 30D Online</span>';
-        badge.style.color = '#10B981';
-        badge.style.borderColor = 'rgba(16,185,129,0.3)';
-      }
-      showToast('⚡ Señal Demo restaurada: Motor 4K Remux activo en vivo.');
-    }
-    setTimeout(() => refreshDemoLiveStatus(false), 600);
+    if (!res.success) throw new Error(res.error);
+    showToast(`✅ Asesor ${full_name} creado (@${username})`);
+    document.getElementById('newMemberForm').reset();
+    await refreshBootstrapData(false);
   } catch (err) {
-    console.error('Error al gestionar señal demo:', err);
-    showToast('⚠️ Error al comunicarse con el conmutador de señal: ' + err.message);
+    showToast('⚠️ ' + err.message);
   }
 }
 
-async function refreshDemoLiveStatus(showNotify = false) {
-  const label = document.getElementById('demoStreamLabel');
-  const telemetry = document.getElementById('demoLiveTelemetry');
-  const badge = document.getElementById('demoStatusBadge');
-  if (!label && !telemetry) return;
+// =========================================================================
+// 6. REFERIDOS & EGRESOS / PROVEEDORES
+// =========================================================================
 
-  if (showNotify && telemetry) {
-    telemetry.textContent = '⏳ Consultando Supabase y Real-Debrid en vivo...';
+function computeOptimalRdEurClient(days) {
+  let d = Math.max(0, Number(days) || 0);
+  let eur = 0;
+  while (d >= 180) { eur += 16; d -= 180; }
+  while (d >= 90)  { eur += 9;  d -= 90;  }
+  while (d > 0)    { eur += 4;  d -= 30;  }
+  return eur;
+}
+
+function renderReferralsAndExpenses() {
+  const refEl = document.getElementById('referralBonusesList');
+  if (refEl) {
+    const withBonuses = crmClients.filter(c => Number(c.referral_bonus_days_pending || 0) > 0);
+    if (withBonuses.length === 0) {
+      refEl.innerHTML = `<p style="color:#10B981; font-size:0.86rem;">✅ No hay días bono pendientes de recargar en Real-Debrid.</p>`;
+    } else {
+      refEl.innerHTML = withBonuses.map(c => {
+        const d = Number(c.referral_bonus_days_pending);
+        const optEur = computeOptimalRdEurClient(d);
+        return `
+          <div class="approval-card">
+            <div>
+              <div style="font-weight:700; color:#FFF;">${escapeHtml(c.name)} <code style="color:#00F0FF;">${escapeHtml(c.rd_username_suggested || '')}</code></div>
+              <div style="font-size:0.8rem; color:#CBD5E1; margin-top:3px;">
+                Acumulado: <strong style="color:#FBBF24;">+${d} días</strong> • Reserva óptima RD: <strong>${optEur.toFixed(2)} €</strong>
+              </div>
+              <div style="font-size:0.75rem; color:var(--text-muted);">Vencimiento CRM actualizado: ${new Date(c.end_date).toLocaleDateString('es-CO')}</div>
+            </div>
+            <button class="btn btn-success btn-sm" onclick="markReferralRdProvisioned('${c.id}', '${escapeHtml(c.name)}', ${optEur})">
+              ✅ Marcar RD Recargado
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
   }
+
+  const expEl = document.getElementById('expensesRecentList');
+  if (expEl) {
+    const recent = crmExpenses.slice(0, 12);
+    if (recent.length === 0) {
+      expEl.innerHTML = `<p style="color:var(--text-muted); font-size:0.82rem;">Sin egresos registrados todavía.</p>`;
+    } else {
+      expEl.innerHTML = recent.map(e => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:0.82rem;">
+          <div>
+            <strong>${escapeHtml(e.provider_name)}</strong>
+            <div style="font-size:0.74rem; color:var(--text-muted);">${escapeHtml(e.category)} • ${e.entity === 'levanna_llc' ? 'Levanna LLC' : 'Levanna S.A.S.'} • ${new Date(e.paid_at).toLocaleDateString('es-CO')}</div>
+          </div>
+          <strong style="color:#F87171;">-${formatCurrency(e.amount, e.currency)}</strong>
+        </div>
+      `).join('');
+    }
+  }
+}
+
+async function markReferralRdProvisioned(clientId, clientName, suggestedEur) {
+  const eurStr = prompt(`¿Cuánto pagaste exactamente en EUR en Real-Debrid por el bloque de ${clientName}? (Sugerido óptimo: ${suggestedEur} €)`, String(suggestedEur));
+  if (eurStr === null) return;
+  const realCostEur = parseFloat(eurStr) || 0;
+  try {
+    const res = await apiCall({
+      action: 'provision_referral_rd',
+      referrer_client_id: clientId,
+      real_cost_eur: realCostEur,
+      note: `Recarga RD bonos referidos - ${clientName}`
+    });
+    if (!res.success) throw new Error(res.error);
+    showToast(`✅ Bloque RD registrado (${realCostEur} €) y reserva liberada.`);
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+function onExpenseEntityChange() {
+  const ent = document.getElementById('expEntity')?.value;
+  const curr = document.getElementById('expCurrency');
+  if (curr) curr.value = ent === 'levanna_sas' ? 'COP' : 'EUR';
+}
+
+async function createExpense() {
+  const entity = document.getElementById('expEntity').value;
+  const currency = document.getElementById('expCurrency').value;
+  const category = document.getElementById('expCategory').value;
+  const amount = parseFloat(document.getElementById('expAmount').value);
+  const provider_name = document.getElementById('expProvider').value.trim();
+  const description = document.getElementById('expDescription').value.trim();
 
   try {
-    const apiBase = (window.location.origin && window.location.origin.startsWith('http')) ? window.location.origin : 'https://videm.tv';
-    const res = await fetch(`${apiBase}/api/toggle-demo-signal?action=status&t=${Date.now()}`);
-    const data = await res.json();
-    if (!data.success) throw new Error(data.error || 'No se pudo consultar estado');
-
-    if (data.isOnline) {
-      if (label) label.textContent = '🟢 Señal ACTIVA (80 Mbps Remux)';
-      if (badge) {
-        badge.innerHTML = '<span class="pulsing-dot green"></span><span>Demo Online</span>';
-        badge.style.color = '#10B981';
-        badge.style.borderColor = 'rgba(16,185,129,0.3)';
-      }
-    } else {
-      if (label) label.textContent = `🔴 Señal CORTADA (${data.masterStatus})`;
-      if (badge) {
-        badge.innerHTML = '<span class="pulsing-dot" style="background:#EF4444; box-shadow:0 0 8px #EF4444;"></span><span>Demo Cortada</span>';
-        badge.style.color = '#EF4444';
-        badge.style.borderColor = 'rgba(239,68,68,0.4)';
-      }
-    }
-
-    const parts = [];
-    if (data.activeSession) {
-      const endStr = new Date(data.activeSession.scheduled_end).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: true });
-      parts.push(`👤 En uso por +${data.activeSession.user_phone} (TV ${data.activeSession.tv_code}) hasta ${endStr}`);
-    } else if (data.lastSession) {
-      parts.push(`📭 Sin turno activo (última: +${data.lastSession.user_phone} • ${data.lastSession.status})`);
-    } else {
-      parts.push('📭 Sin sesiones registradas');
-    }
-
-    if (data.rdActiveCount > 0 && data.lastDownload) {
-      const genStr = new Date(data.lastDownload.generated).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', hour12: true });
-      parts.push(`🎬 RD: ${data.rdActiveCount} stream(s) • Último (${genStr}): ${data.lastDownload.filename.slice(0, 42)}`);
-    } else {
-      parts.push('🧊 RD: 0 streams activos');
-    }
-
-    if (telemetry) telemetry.textContent = parts.join('  |  ');
-    if (showNotify) showToast(data.isOnline ? '🟢 Cuenta Demo ACTIVA en vivo' : '🔴 Cuenta Demo CORTADA y sin tráfico');
+    const res = await apiCall({ action: 'create_expense', entity, currency, category, amount, provider_name, description });
+    if (!res.success) throw new Error(res.error);
+    showToast('💾 Egreso registrado en tesorería.');
+    document.getElementById('newExpenseForm').reset();
+    onExpenseEntityChange();
+    await refreshBootstrapData(false);
   } catch (err) {
-    if (telemetry) telemetry.textContent = '⚠️ No se pudo consultar telemetría en vivo.';
+    showToast('⚠️ ' + err.message);
   }
 }
 
 // =========================================================================
-// 7. CLIENT CREATION & GENERATOR
+// 7. PORTAL COMERCIAL ASESOR (Cero datos técnicos)
 // =========================================================================
+
+function renderAdvisorDashboard() {
+  const activeCount = crmClients.filter(c => c.status === 'Activo').length;
+  const pendingCount = crmPayments.filter(p => p.status === 'pending').length;
+
+  const sumByCurr = (list) => {
+    const map = {};
+    list.forEach(p => { map[p.currency] = (map[p.currency] || 0) + Number(p.commission_amount || 0); });
+    const entries = Object.entries(map);
+    return entries.length ? entries.map(([c, v]) => formatCurrency(v, c)).join(' + ') : '$0';
+  };
+
+  const approved = crmPayments.filter(p => p.status === 'approved');
+  const pendComm = approved.filter(p => p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0);
+  const paidComm = approved.filter(p => p.commission_status === 'paid');
+
+  const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  setTxt('advKpiClients', activeCount);
+  setTxt('advKpiPending', pendingCount);
+  setTxt('advKpiCommPending', sumByCurr(pendComm));
+  setTxt('advKpiCommPaid', sumByCurr(paidComm));
+
+  const tbody = document.getElementById('advisorClientsBody');
+  if (!tbody) return;
+  if (crmClients.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:24px; color:var(--text-muted);">Aún no tienes clientes registrados. ¡Registra tu primera venta a la izquierda!</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = crmClients.map(c => {
+    const badge = c.status === 'Activo' ? '<span class="badge badge-active">🟢 Activo</span>' : '<span class="badge badge-pending">🟡 Pendiente Finanzas</span>';
+    const endStr = new Date(c.end_date).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+    return `
+      <tr>
+        <td><strong>${escapeHtml(c.name)}</strong><br><small style="color:var(--text-muted);">${escapeHtml(c.phone)}</small></td>
+        <td>${escapeHtml(c.plan)}<br><small style="color:var(--text-muted);">${escapeHtml(c.price_label || '')}</small></td>
+        <td>${badge}</td>
+        <td>${endStr}</td>
+        <td class="text-right">
+          <button class="btn btn-secondary btn-sm" onclick="advisorRegisterRenewal('${c.id}', '${escapeHtml(c.name)}')">🔄 Renovar</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function submitAdvisorSale() {
+  const name = document.getElementById('advClientName').value.trim();
+  const phone = document.getElementById('advClientPhone').value.trim();
+  const region = document.getElementById('advClientRegion').value;
+  const plan = document.getElementById('advClientPlan').value;
+  const audio_region = document.getElementById('advAudioRegion').value;
+  const gateway = document.getElementById('advGateway').value;
+  const reference = document.getElementById('advReference').value.trim();
+
+  try {
+    showToast('⏳ Enviando venta a bandeja de Finanzas...');
+    const res = await apiCall({
+      action: 'create_client',
+      name,
+      phone,
+      region,
+      plan,
+      audio_region,
+      gateway,
+      reference,
+      source_type: 'advisor'
+    });
+    if (!res.success) throw new Error(res.error);
+    showToast('✅ Venta enviada a Finanzas (Natalia) para verificación y activación.');
+    document.getElementById('advisorSaleForm').reset();
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function advisorRegisterRenewal(clientId, clientName) {
+  const plan = prompt(`🔄 Registrar renovación para ${clientName}.\nEscribe el plan:\n- Pase Mensual Flex\n- Semestral VIP\n- Anual Fundadores`, 'Pase Mensual Flex');
+  if (!plan) return;
+  const reference = prompt('Ingresa el comprobante o referencia del pago:', '');
+  if (reference === null) return;
+  try {
+    const res = await apiCall({ action: 'register_renewal', client_id: clientId, plan: plan.trim(), reference });
+    if (!res.success) throw new Error(res.error);
+    showToast('✅ Renovación enviada a Finanzas para aprobación.');
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+// =========================================================================
+// 8. CREACIÓN DE CLIENTES, DOT-TRICK / HOTMAIL +ALIAS & USUARIO RD SUGERIDO
+// =========================================================================
+
+function populateAdvisorAndReferrerSelects() {
+  const advSelect = document.getElementById('clientAdvisorId');
+  if (advSelect) {
+    const advisors = crmTeam.filter(t => t.role === 'advisor');
+    advSelect.innerHTML = `<option value="">-- Sin asesor (Directo) --</option>` +
+      advisors.map(a => `<option value="${a.id}">${escapeHtml(a.full_name)} (${a.region})</option>`).join('');
+  }
+
+  const refSelect = document.getElementById('clientReferredBy');
+  if (refSelect) {
+    const actives = crmClients.filter(c => c.status === 'Activo' || c.status === 'Pendiente Pago');
+    refSelect.innerHTML = `<option value="">-- Seleccionar cliente referente --</option>` +
+      actives.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.referral_code || c.id)})</option>`).join('');
+  }
+}
+
+function onSourceTypeChange() {
+  const src = document.getElementById('clientSourceType')?.value;
+  const colAdv = document.getElementById('colAdvisorSelect');
+  const colRef = document.getElementById('colReferrerSelect');
+  if (colAdv) colAdv.style.display = src === 'advisor' ? 'block' : 'none';
+  if (colRef) colRef.style.display = src === 'referral' ? 'block' : 'none';
+}
+
+function onClientRegionOrPlanChange() {
+  const reg = document.getElementById('clientRegion')?.value;
+  const gw = document.getElementById('clientGateway');
+  const audio = document.getElementById('clientAudioRegion');
+  if (gw) gw.value = reg === 'CO' ? 'Wompi' : 'Stripe';
+  if (audio && reg === 'ES') audio.value = 'es';
+  else if (audio && reg !== 'ES') audio.value = 'latam';
+}
+
+function buildCleanRdUsername(stremioEmail) {
+  return String(stremioEmail || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24);
+}
+
+function syncRdUsernameSuggestion() {
+  const stremioUser = document.getElementById('genStremioUser')?.value || '';
+  const rdUserEl = document.getElementById('genRdUsername');
+  if (rdUserEl) rdUserEl.value = buildCleanRdUsername(stremioUser);
+}
+
+function regenerateRdEmailFromBase() {
+  const base = document.getElementById('rdEmailBaseSelect')?.value || 'camilo_gmail';
+  const rdEmailEl = document.getElementById('genRdEmail');
+  const tipEl = document.getElementById('rdEmailTip');
+  const stremioUser = document.getElementById('genStremioUser')?.value || '';
+  const digitsMatch = stremioUser.match(/(\d{4})/);
+  const suffix = digitsMatch ? digitsMatch[1] : String(Math.floor(1000 + Math.random() * 9000));
+
+  if (base === 'natalia_hotmail') {
+    if (rdEmailEl) rdEmailEl.value = `mona_arias+vip${suffix}@hotmail.com`;
+    if (tipEl) tipEl.textContent = '💡 Hotmail/Outlook soporta alias con "+texto" (mona_arias+vipXXXX@hotmail.com): Real-Debrid lo ve único y todo llega directo a tu bandeja de mona_arias@hotmail.com.';
+  } else {
+    const dotVariants = [
+      'ing.camilo.bohorquez.e@gmail.com',
+      'ing.camilobohorquez.e@gmail.com',
+      'i.ng.camilo.bohorqueze@gmail.com',
+      'ing.c.amilo.bohorqueze@gmail.com',
+      'ing.camilo.bohorqueze@gmail.com'
+    ];
+    if (rdEmailEl) rdEmailEl.value = dotVariants[Math.floor(Math.random() * dotVariants.length)];
+    if (tipEl) tipEl.textContent = '💡 Gmail ignora los puntos (dot-trick): Real-Debrid lo ve único y todo llega a ing.camilobohorqueze@gmail.com.';
+  }
+}
 
 function generateAutoClientCredentials() {
   const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  
   const userEl = document.getElementById('genStremioUser');
   const passEl = document.getElementById('genStremioPass');
-  const rdEmailEl = document.getElementById('genRdEmail');
 
   if (userEl) userEl.value = `vip.${randomSuffix}@videm.tv`;
   if (passEl) passEl.value = `Videm4K.${randomSuffix}!`;
-  
-  // Dot trick email for RD
-  const dotVariants = [
-    'ing.camilo.bohorquez.e@gmail.com',
-    'ing.camilobohorquez.e@gmail.com',
-    'i.ng.camilo.bohorqueze@gmail.com',
-    'ing.c.amilo.bohorqueze@gmail.com'
-  ];
-  const chosenEmail = dotVariants[Math.floor(Math.random() * dotVariants.length)];
-  if (rdEmailEl) rdEmailEl.value = chosenEmail;
-}
 
-function updatePlanDates() {
-  // Opcional para previsualizar expiración
+  syncRdUsernameSuggestion();
+  regenerateRdEmailFromBase();
 }
 
 async function saveNewClient(andProvision = false) {
   const name = document.getElementById('clientName').value.trim();
   const phone = document.getElementById('clientPhone').value.trim();
+  const region = document.getElementById('clientRegion').value;
   const plan = document.getElementById('clientPlan').value;
-  const audioRegion = document.getElementById('clientAudioRegion')?.value === 'es' ? 'es' : 'latam';
+  const audio_region = document.getElementById('clientAudioRegion')?.value === 'es' ? 'es' : 'latam';
+  const source_type = document.getElementById('clientSourceType').value;
+  const advisor_id = source_type === 'advisor' ? (document.getElementById('clientAdvisorId')?.value || null) : null;
+  const referred_by_client_id = source_type === 'referral' ? (document.getElementById('clientReferredBy')?.value || null) : null;
+  const gateway = document.getElementById('clientGateway').value;
+  const reference = document.getElementById('clientReference').value.trim();
   const status = document.getElementById('clientStatus').value;
-  const user = document.getElementById('genStremioUser').value;
-  const pass = document.getElementById('genStremioPass').value;
-  const rdEmail = document.getElementById('genRdEmail').value;
-  const rdToken = (document.getElementById('clientRdToken')?.value || '').trim();
+  const stremio_user = document.getElementById('genStremioUser').value.trim();
+  const stremio_pass = document.getElementById('genStremioPass').value.trim();
+  const rd_email = document.getElementById('genRdEmail').value.trim();
+  const rd_token = (document.getElementById('clientRdToken')?.value || '').trim();
 
   if (!name || !phone) {
-    showToast('⚠️ Completa el nombre y teléfono del cliente');
+    showToast('⚠️ Completa el nombre y WhatsApp del cliente');
     return;
   }
 
-  // Calcular fechas
-  const now = new Date();
-  let days = 180;
-  let price = '$240.000 COP';
-  if (plan.includes('Anual')) { days = 365; price = '$440.000 COP'; }
-  else if (plan.includes('Trimestral')) { days = 90; price = '90 días'; }
-  else if (plan.includes('Mensual')) { days = 30; price = '$55.000 COP'; }
-  else if (plan.includes('Demo')) { days = 1; price = 'Cortesía'; }
-
-  const endDate = new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
-
-  const newClient = {
-    id: 'cli-' + Date.now(),
-    name,
-    phone,
-    plan,
-    price,
-    audioRegion,
-    user,
-    pass,
-    rdEmail,
-    rdToken: rdToken || '',
-    status,
-    startDate: now.toISOString(),
-    endDate,
-    notes: `Creado el ${now.toLocaleDateString('es-CO')}. Audio: ${audioRegion === 'es' ? 'Castellano (España)' : 'Español Latino'}.`
-  };
-
-  crmClients.unshift(newClient);
-  saveClientsToStorage();
-  renderCrmTable();
-
-  // Si se solicitó aprovisionamiento automático en la nube
-  if (andProvision) {
-    if (!rdToken) {
-      showToast('⚠️ Para aprovisionar en la nube, ingresa el Token API de Real-Debrid.');
-    } else {
-      showToast(`⏳ Aprovisionando VIDEM 4K (${audioRegion === 'es' ? 'España' : 'Latino'}) en Stremio Cloud...`);
-      const ok = await provisionStremioAccountCloud(user, pass, rdToken, audioRegion);
-      if (ok) {
-        newClient.notes += `\n[${new Date().toLocaleDateString('es-CO')}]: VIDEM 4K (${audioRegion === 'es' ? 'España' : 'Latino'}) aprovisionado en Stremio Cloud.`;
-        saveClientsToStorage();
-        showToast(`⚡ ¡Cliente ${name} aprovisionado (${audioRegion === 'es' ? '🇪🇸 España' : '🇲🇽 Latino'}) en Stremio Cloud!`);
-      }
-    }
-  } else {
-    showToast(`✅ Cliente ${name} guardado con éxito en CRM`);
-  }
-
-  // Limpiar campos y regenerar
-  document.getElementById('clientName').value = '';
-  document.getElementById('clientPhone').value = '';
-  if (document.getElementById('clientRdToken')) document.getElementById('clientRdToken').value = '';
-  generateAutoClientCredentials();
-}
-
-async function verifyRdTokenInForm() {
-  const tokenInput = document.getElementById('clientRdToken');
-  const token = (tokenInput?.value || '').trim();
-  if (!token) {
-    showToast('⚠️ Pega primero el token de Real-Debrid para validar');
-    tokenInput?.focus();
-    return;
-  }
-
-  showToast('⏳ Verificando token con Real-Debrid API...');
   try {
-    const res = await fetch('https://api.real-debrid.com/rest/1.0/user', {
-      headers: { 'Authorization': 'Bearer ' + token }
+    showToast('⏳ Guardando cliente en Supabase...');
+    const res = await apiCall({
+      action: 'create_client',
+      name, phone, region, plan, audio_region, source_type, advisor_id, referred_by_client_id,
+      gateway, reference, status, stremio_user, stremio_pass, rd_email, rd_token
     });
-    const data = await res.json();
-    if (data.id && data.username) {
-      const daysLeft = Math.max(0, Math.round((new Date(data.expiration).getTime() - Date.now()) / (1000 * 60 * 60 * 24)));
-      showToast(`🟢 Token RD Válido: Usuario "${data.username}", ${daysLeft} días Premium activos.`);
+    if (!res.success) throw new Error(res.error || 'Error al guardar cliente');
+
+    if (andProvision) {
+      if (!rd_token) {
+        showToast('⚠️ Cliente guardado, pero falta el Token API Real-Debrid para aprovisionar.');
+      } else {
+        showToast(`⏳ Aprovisionando VIDEM 4K (${audio_region === 'es' ? 'España' : 'Latino'}) en Stremio Cloud...`);
+        const ok = await provisionStremioAccountCloud(stremio_user, stremio_pass, rd_token, audio_region);
+        if (ok) showToast(`⚡ ¡Cliente ${name} guardado y aprovisionado 4K en Stremio Cloud!`);
+      }
     } else {
-      throw new Error(data.error || 'Token inválido o expirado en Real-Debrid');
+      showToast(`✅ Cliente ${name} guardado en el CRM`);
     }
-  } catch(err) {
+
+    document.getElementById('clientName').value = '';
+    document.getElementById('clientPhone').value = '';
+    document.getElementById('clientReference').value = '';
+    if (document.getElementById('clientRdToken')) document.getElementById('clientRdToken').value = '';
+    generateAutoClientCredentials();
+    await refreshBootstrapData(false);
+  } catch (err) {
     showToast('⚠️ ' + err.message);
   }
 }
 
-async function provisionStremioAccountCloud(email, password, rdToken, region = 'latam') {
-  const effectiveRegion = region === 'es' ? 'es' : 'latam';
-  const isSpain = effectiveRegion === 'es';
-  const tokenPath = isSpain ? `es_${rdToken}` : rdToken;
+// =========================================================================
+// 9. TABLA CRM, MÉTRICAS & CRONÓMETROS
+// =========================================================================
 
-  try {
-    // 1. Intentar backend helper de Vercel/serve.js si está disponible
-    try {
-      const srvRes = await fetch('/api/provision-stremio', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, rdToken, region: effectiveRegion })
-      });
-      const srvData = await srvRes.json();
-      if (srvData.success) {
-        return true;
-      }
-    } catch(e) {
-      console.warn('Backend proxy no disponible, ejecutando en frontend...', e);
+function updateCrmMetrics() {
+  const activeCount = crmClients.filter(c => c.status === 'Activo').length;
+  const pendingCount = crmClients.filter(c => c.status === 'Pendiente Pago').length;
+  const demoCount = crmClients.filter(c => c.status === 'Demo').length;
+  const now = new Date();
+  const sevenDays = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  const expiring = crmClients.filter(c => {
+    const end = new Date(c.end_date);
+    return end > now && end <= sevenDays;
+  }).length;
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setTxt('kpiActiveClients', activeCount);
+  setTxt('kpiPendingClients', pendingCount);
+  setTxt('kpiActiveDemos', demoCount);
+  setTxt('kpiExpiringSoon', expiring);
+}
+
+function renderCrmTable() {
+  const tbody = document.getElementById('crmTableBody');
+  if (!tbody) return;
+
+  const searchTerm = (document.getElementById('crmSearch')?.value || '').toLowerCase().trim();
+  const filtered = crmClients.filter(c => {
+    if (currentFilter !== 'all' && c.status !== currentFilter) return false;
+    if (searchTerm) {
+      const hay = `${c.name} ${c.phone} ${c.stremio_user || ''} ${c.plan} ${c.referral_code || ''}`.toLowerCase();
+      return hay.includes(searchTerm);
     }
-
-    // 2. Ejecutar directo en Stremio API
-    const loginRes = await fetch('https://api.strem.io/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    const loginData = await loginRes.json();
-    const authKey = loginData.result?.authKey;
-    if (!authKey) throw new Error(loginData.error?.message || 'Error al iniciar sesión en Stremio');
-
-    // Manifiesto Oficial VIDEM 4K Cinema (Marca Blanca con Token Dedicado y Región de Audio)
-    const manifestUrl = `https://videm.tv/api/addon/${encodeURIComponent(tokenPath)}/manifest.json`;
-    const videmManifest = {
-      id: 'tv.videm.cinema',
-      version: '1.7.6',
-      name: isSpain ? 'VIDEM 4K Cinema (España)' : 'VIDEM 4K Cinema',
-      description: isSpain
-        ? 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Castellano, VOSE, Multi-Audio & Subtítulos Sincronizados)'
-        : 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)',
-      resources: [
-        'stream',
-        'subtitles',
-        { name: 'meta', types: ['series', 'movie'], idPrefixes: ['tt'] }
-      ],
-      types: ['movie', 'series', 'anime'],
-      idPrefixes: ['tt', 'kitsu', 'tmdb:'],
-      catalogs: [],
-      background: 'https://videm.tv/assets/images/hero-home-theater.jpeg',
-      logo: 'https://videm.tv/assets/icons/icon-192.png',
-      behaviorHints: { configurable: false, configurationRequired: false }
-    };
-
-    const getRes = await fetch('https://api.strem.io/api/addonCollectionGet', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ authKey, type: 'AddonCollectionGet' })
-    });
-    const getData = await getRes.json();
-    let currentAddons = getData.result?.addons || [];
-
-    // Limpiar Torrentio genérico y versiones anteriores
-    const cleanAddons = currentAddons.filter(a => 
-      a.manifest?.id !== 'com.stremio.torrentio.addon' && 
-      a.manifest?.id !== 'tv.videm.cinema' &&
-      a.manifest?.id !== 'tmdb-addon' &&
-      a.manifest?.id !== 'pw.ers.netflix-catalog'
-    );
-
-    cleanAddons.push({
-      transportUrl: manifestUrl,
-      transportName: 'http',
-      manifest: videmManifest
-    });
-
-    // Agregar Catálogos Oficiales TMDB y Streaming (Netflix, Disney+, Prime, Max)
-    try {
-      const tmdbRes = await fetch('https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json');
-      const tmdbM = await tmdbRes.json();
-      if (tmdbM) cleanAddons.push({ transportUrl: 'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json', transportName: 'http', manifest: tmdbM });
-    } catch(e) {}
-
-    try {
-      const scRes = await fetch('https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json');
-      const scM = await scRes.json();
-      if (scM) cleanAddons.push({ transportUrl: 'https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json', transportName: 'http', manifest: scM });
-    } catch(e) {}
-
-    await fetch('https://api.strem.io/api/addonCollectionSet', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ authKey, type: 'AddonCollectionSet', addons: cleanAddons })
-    });
-
     return true;
-  } catch(err) {
-    console.error('Error al aprovisionar Stremio:', err);
-    showToast('⚠️ Error al aprovisionar Stremio: ' + err.message);
-    return false;
+  });
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:32px; color:var(--text-muted);">🔍 No se encontraron clientes con ese filtro.</td></tr>`;
+    return;
   }
+
+  tbody.innerHTML = filtered.map(c => {
+    const initials = c.name.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase();
+    const adv = crmTeam.find(t => t.id === c.advisor_id);
+    const originLabel = c.source_type === 'referral'
+      ? '<span style="color:#FBBF24;">🎁 Referido</span>'
+      : (adv ? `🤝 ${escapeHtml(adv.full_name.split(' ')[0])} (${c.region})` : `🌐 ${escapeHtml(c.source_type || 'Directo')} (${c.region})`);
+
+    let badgeClass = 'badge-active', statusText = '🟢 Activo';
+    if (c.status === 'Demo') { badgeClass = 'badge-demo'; statusText = '🔵 Demo'; }
+    else if (c.status === 'Pendiente Pago') { badgeClass = 'badge-pending'; statusText = '🟡 Pendiente'; }
+    else if (c.status === 'Vencido') { badgeClass = 'badge-danger'; statusText = '🔴 Vencido'; }
+
+    const endFormatted = new Date(c.end_date).toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' });
+    const bonusBadge = Number(c.referral_bonus_days_pending || 0) > 0
+      ? `<div style="font-size:0.7rem; color:#FBBF24; margin-top:2px;">🎁 +${c.referral_bonus_days_pending}d RD pend.</div>` : '';
+
+    return `
+      <tr data-client-id="${c.id}">
+        <td>
+          <div class="client-cell">
+            <div class="client-avatar">${initials}</div>
+            <div class="client-meta">
+              <span class="client-name">${escapeHtml(c.name)}</span>
+              <small style="color:var(--text-muted);">${escapeHtml(c.phone)}</small>
+            </div>
+          </div>
+        </td>
+        <td>
+          <div style="font-size:0.8rem;">${originLabel}</div>
+          <code style="font-size:0.7rem; color:var(--text-muted);">${escapeHtml(c.referral_code || '')}</code>
+          ${bonusBadge}
+        </td>
+        <td>
+          <strong>${escapeHtml(c.plan)}</strong>
+          <br><small style="color:var(--text-muted);">${escapeHtml(c.price_label || '')}</small>
+        </td>
+        <td>
+          <code style="color:#00F0FF; font-size:0.78rem;">${escapeHtml(c.stremio_user || '-')}</code>
+          <button type="button" class="btn-copy" style="padding:2px 5px; font-size:0.72rem;" onclick="copyText('${escapeHtml(c.stremio_pass || '')}', 'Clave copiada')" title="Copiar Clave">🔑</button>
+        </td>
+        <td><span class="badge ${badgeClass}">${statusText}</span></td>
+        <td>
+          <div class="countdown-cell">
+            <span class="countdown-timer" id="timer-${c.id}">...</span>
+          </div>
+        </td>
+        <td><span style="font-size:0.83rem; font-weight:600;">${endFormatted}</span></td>
+        <td class="text-right">
+          <div class="action-buttons">
+            <button class="btn btn-outline btn-sm" style="color:#00F0FF;" onclick="quickLinkClientTv('${c.id}')" title="Vincular Smart TV">📺</button>
+            <button class="btn btn-secondary btn-sm" onclick="openClientDetailModal('${c.id}')" title="Ver Ficha 360°">👁️ Ficha</button>
+            <button class="btn btn-outline btn-sm" onclick="quickRenewClient('${c.id}')" title="Registrar Renovación">🔄</button>
+            ${currentUser?.role === 'superadmin' ? `<button class="btn btn-outline btn-sm" style="color:#EF4444;" onclick="deleteClientPrompt('${c.id}')" title="Eliminar">🗑️</button>` : ''}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  updateAllCountdowns();
+}
+
+function setFilter(filter, btn) {
+  currentFilter = filter;
+  document.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  renderCrmTable();
+}
+
+function filterClients() { renderCrmTable(); }
+
+function startLiveCountdowns() {
+  updateAllCountdowns();
+  setInterval(updateAllCountdowns, 1000);
+}
+
+function updateAllCountdowns() {
+  const now = Date.now();
+  const MS_DAY = 86400000;
+  crmClients.forEach(c => {
+    const el = document.getElementById(`timer-${c.id}`);
+    if (!el) return;
+    const rem = new Date(c.end_date).getTime() - now;
+    if (rem <= 0) {
+      el.textContent = '⛔ VENCIDO';
+      el.style.color = '#EF4444';
+      return;
+    }
+    const days = Math.floor(rem / MS_DAY);
+    const hrs = Math.floor((rem % MS_DAY) / 3600000);
+    const mins = Math.floor((rem % 3600000) / 60000);
+    el.textContent = days > 0 ? `${days}d ${hrs}h ${mins}m` : `${hrs}h ${mins}m`;
+    el.style.color = days <= 5 ? '#EF4444' : (days <= 15 ? '#F59E0B' : '#00F0FF');
+  });
 }
 
 // =========================================================================
-// 8. CLIENT DETAIL MODAL & CRM OPERATIONS
+// 10. FICHA 360°, RENOVACIONES, VALIDAR RD & APROVISIONAR STREMIO CLOUD
 // =========================================================================
 
 function openClientDetailModal(clientId) {
-  const client = crmClients.find(c => c.id === clientId);
-  if (!client) return;
-
+  const c = crmClients.find(x => x.id === clientId);
+  if (!c) return;
   selectedClientId = clientId;
 
-  document.getElementById('modalClientName').textContent = client.name;
-  document.getElementById('modalClientPhone').textContent = client.phone;
-  document.getElementById('modalClientPlanBadge').textContent = client.plan;
-  document.getElementById('modalClientUser').textContent = client.user;
-  document.getElementById('modalClientPass').textContent = client.pass;
+  document.getElementById('modalClientName').textContent = c.name;
+  document.getElementById('modalClientPhone').textContent = c.phone;
+  document.getElementById('modalClientPlanBadge').textContent = c.plan;
+  document.getElementById('modalClientRefCode').textContent = c.referral_code || '';
+  document.getElementById('modalClientUser').textContent = c.stremio_user || '-';
+  document.getElementById('modalClientRdUser').textContent = c.rd_username_suggested || buildCleanRdUsername(c.stremio_user);
+  document.getElementById('modalClientPass').textContent = c.stremio_pass || '-';
+  document.getElementById('modalClientRdEmail').textContent = c.rd_email || '-';
+  document.getElementById('modalClientEndDate').textContent = new Date(c.end_date).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+  document.getElementById('modalClientEndDateInput').value = String(c.end_date || '').substring(0, 10);
+  document.getElementById('modalClientRdToken').value = c.rd_token || '';
+  document.getElementById('modalClientNotes').value = c.notes || '';
+  updateModalAudioButtonLabel(c.audio_region || 'latam');
 
-  const startFormatted = new Date(client.startDate).toLocaleDateString('es-CO', {
-    day: 'numeric', month: 'long', year: 'numeric'
-  });
-  const endFormatted = new Date(client.endDate).toLocaleDateString('es-CO', {
-    day: 'numeric', month: 'long', year: 'numeric'
-  });
-
-  document.getElementById('modalClientStartDate').textContent = startFormatted;
-  document.getElementById('modalClientEndDate').textContent = endFormatted;
-  
-  const dateInput = document.getElementById('modalClientEndDateInput');
-  if (dateInput) {
-    dateInput.value = client.endDate.substring(0, 10);
-  }
-
-  const rdTokenInput = document.getElementById('modalClientRdToken');
-  if (rdTokenInput) {
-    rdTokenInput.value = client.rdToken || '';
-  }
-
-  updateModalAudioButtonLabel(client.audioRegion || 'latam');
-
-  document.getElementById('modalClientNotes').value = client.notes || '';
-
-  const cleanPhone = client.phone.replace(/[^0-9]/g, '');
-  const isLid = client.phone.includes('@lid') || cleanPhone.length > 13 || cleanPhone.startsWith('1522') || cleanPhone.startsWith('16039');
+  const cleanPhone = String(c.phone || '').replace(/[^0-9]/g, '');
   const waBtn = document.getElementById('modalClientWhatsAppLink');
-  if (waBtn) {
-    if (isLid) {
-      waBtn.href = '#';
-      waBtn.onclick = (e) => {
-        e.preventDefault();
-        alert(`Este contacto utiliza un identificador privado de WhatsApp (LID).\n\nPara chatear con él/ella, abre tu WhatsApp y búscalo por su nombre: "${client.name}". El chat ya está en tu bandeja de entrada.`);
-      };
-      waBtn.innerHTML = '<span>🔒 Chat Privado (Buscar "' + escapeHtml(client.name) + '")</span>';
-    } else {
-      waBtn.href = `https://wa.me/${cleanPhone}`;
-      waBtn.onclick = null;
-      waBtn.innerHTML = '<span>💬 Abrir Chat de WhatsApp</span>';
-    }
-  }
+  if (waBtn) waBtn.href = cleanPhone ? `https://wa.me/${cleanPhone}` : '#';
 
   document.getElementById('clientDetailModal').style.display = 'flex';
 }
@@ -1223,370 +1010,317 @@ function closeClientDetailModal() {
 function updateModalAudioButtonLabel(region) {
   const btn = document.getElementById('btnToggleAudioRegion');
   if (!btn) return;
-  const isEs = region === 'es';
-  btn.innerHTML = isEs
-    ? '<span>🇪🇸 Audio: España (Cambiar a 🇲🇽)</span>'
-    : '<span>🇲🇽 Audio: Latino (Cambiar a 🇪🇸)</span>';
+  btn.innerHTML = region === 'es' ? '<span>🇪🇸 Audio: España (Cambiar a 🇲🇽)</span>' : '<span>🇲🇽 Audio: Latino (Cambiar a 🇪🇸)</span>';
+}
+
+async function saveModalRdToken() {
+  if (!selectedClientId) return;
+  const rd_token = document.getElementById('modalClientRdToken').value.trim();
+  await apiCall({ action: 'update_client', id: selectedClientId, rd_token });
+  showToast('💾 Token Real-Debrid guardado en Supabase');
+  await refreshBootstrapData(false);
+}
+
+async function saveCustomClientDate() {
+  if (!selectedClientId) return;
+  const val = document.getElementById('modalClientEndDateInput').value;
+  if (!val) return;
+  const newIso = new Date(`${val}T23:59:59`).toISOString();
+  await apiCall({ action: 'update_client', id: selectedClientId, end_date: newIso });
+  showToast('📅 Fecha de vencimiento actualizada');
+  await refreshBootstrapData(false);
+  openClientDetailModal(selectedClientId);
+}
+
+async function saveClientModalNotes() {
+  if (!selectedClientId) return;
+  const notes = document.getElementById('modalClientNotes').value;
+  await apiCall({ action: 'update_client', id: selectedClientId, notes });
+  showToast('💾 Notas guardadas');
+  await refreshBootstrapData(false);
 }
 
 async function toggleModalClientAudioRegion() {
   if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const currentRegion = client.audioRegion === 'es' ? 'es' : 'latam';
-  const nextRegion = currentRegion === 'es' ? 'latam' : 'es';
-  client.audioRegion = nextRegion;
-  saveClientsToStorage();
+  const c = crmClients.find(x => x.id === selectedClientId);
+  if (!c) return;
+  const nextRegion = c.audio_region === 'es' ? 'latam' : 'es';
+  await apiCall({ action: 'update_client', id: c.id, audio_region: nextRegion });
   updateModalAudioButtonLabel(nextRegion);
-
-  const token = (document.getElementById('modalClientRdToken')?.value || '').trim() || client.rdToken;
-  if (token && client.user && client.user.includes('@') && client.pass && !client.pass.includes('•')) {
-    showToast(`⏳ Cambiando perfil a ${nextRegion === 'es' ? '🇪🇸 Castellano España' : '🇲🇽 Audio Latino'} en Stremio Cloud...`);
-    const ok = await provisionStremioAccountCloud(client.user, client.pass, token, nextRegion);
-    if (ok) {
-      showToast(`✅ ¡Audio cambiado a ${nextRegion === 'es' ? '🇪🇸 España' : '🇲🇽 Latino'} en la cuenta de ${client.name}!`);
-    }
-  } else {
-    showToast(`🔊 Preferencia guardada: ${nextRegion === 'es' ? '🇪🇸 España' : '🇲🇽 Latino'}. Pulsa "⚡ Aprovisionar 4K" para aplicarlo en Stremio.`);
+  const token = document.getElementById('modalClientRdToken').value.trim() || c.rd_token;
+  if (token && c.stremio_user && c.stremio_pass) {
+    showToast(`⏳ Actualizando audio a ${nextRegion === 'es' ? '🇪🇸 España' : '🇲🇽 Latino'} en Stremio Cloud...`);
+    await provisionStremioAccountCloud(c.stremio_user, c.stremio_pass, token, nextRegion);
   }
-}
-
-function saveModalRdToken() {
-  if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const token = (document.getElementById('modalClientRdToken')?.value || '').trim();
-  client.rdToken = token;
-  saveClientsToStorage();
-  showToast('💾 Token de Real-Debrid guardado en ficha del cliente');
-}
-
-function installAddonDirectProtocol() {
-  if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const token = (document.getElementById('modalClientRdToken')?.value || '').trim() || client.rdToken;
-  if (!token) {
-    showToast('⚠️ Ingresa primero el Token API de Real-Debrid');
-    return;
-  }
-
-  const tokenPath = client.audioRegion === 'es' ? `es_${token}` : token;
-  const manifestUrl = `https://videm.tv/api/addon/${encodeURIComponent(tokenPath)}/manifest.json`;
-  const stremioWebUrl = `https://web.stremio.com/#/addons?addon=${encodeURIComponent(manifestUrl)}`;
-  const stremioProtocol = `stremio://videm.tv/api/addon/${encodeURIComponent(tokenPath)}/manifest.json`;
-
-  // 1. Copiar enlace al portapapeles por comodidad
-  copyText(manifestUrl, 'Enlace de VIDEM 4K copiado');
-
-  // 2. Abrir en Stremio Web (pestaña nueva)
-  window.open(stremioWebUrl, '_blank');
-
-  // 3. Invocar protocolo nativo por si tiene la app de escritorio
-  try {
-    const iframe = document.createElement('iframe');
-    iframe.style.display = 'none';
-    iframe.src = stremioProtocol;
-    document.body.appendChild(iframe);
-    setTimeout(() => iframe.remove(), 2000);
-  } catch(e) {}
-
-  showToast('🚀 Abriendo Stremio Web para instalar VIDEM 4K Cinema...');
+  await refreshBootstrapData(false);
 }
 
 async function provisionClientFromModal() {
   if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const token = (document.getElementById('modalClientRdToken')?.value || '').trim() || client.rdToken;
-  if (!token) {
-    showToast('⚠️ Pega primero el Token de Real-Debrid');
-    return;
-  }
-
-  // 1. Validar que el usuario sea un correo electrónico válido de Stremio
-  let userEmail = client.user;
-  if (!userEmail || !userEmail.includes('@')) {
-    userEmail = prompt(
-      `📧 Ingresa el correo electrónico de Stremio de ${client.name}\n(Stremio requiere un email, no usuario de texto):`,
-      client.rdEmail || 'ing.camilobohorqueze@gmail.com'
-    );
-    if (!userEmail) {
-      showToast('⚠️ Se requiere un correo de Stremio');
-      return;
-    }
-    client.user = userEmail.trim();
-    saveClientsToStorage();
-    const userEl = document.getElementById('modalClientUser');
-    if (userEl) userEl.textContent = client.user;
-  }
-
-  // 2. Validar contraseña de Stremio
-  let password = client.pass;
-  if (!password || password.includes('•') || password.length < 4) {
-    password = prompt(`🔑 Ingresa la contraseña de Stremio para ${client.user}:`, '');
-    if (!password) {
-      showToast('⚠️ Se requiere la contraseña de Stremio');
-      return;
-    }
-    client.pass = password.trim();
-    saveClientsToStorage();
-    const passEl = document.getElementById('modalClientPass');
-    if (passEl) passEl.textContent = '••••••••';
-  }
-
-  const targetRegion = client.audioRegion === 'es' ? 'es' : 'latam';
-  showToast(`⏳ Aprovisionando VIDEM 4K Cinema (${targetRegion === 'es' ? '🇪🇸 España' : '🇲🇽 Latino'}) en Stremio Cloud...`);
-  const ok = await provisionStremioAccountCloud(client.user, client.pass, token, targetRegion);
+  const c = crmClients.find(x => x.id === selectedClientId);
+  if (!c) return;
+  const token = document.getElementById('modalClientRdToken').value.trim() || c.rd_token;
+  if (!token) { showToast('⚠️ Pega el Token API Real-Debrid primero'); return; }
+  showToast('⏳ Aprovisionando VIDEM 4K en Stremio Cloud...');
+  const ok = await provisionStremioAccountCloud(c.stremio_user, c.stremio_pass, token, c.audio_region || 'latam');
   if (ok) {
-    client.rdToken = token;
-    saveClientsToStorage();
-    showToast(`⚡ ¡VIDEM 4K Cinema (${targetRegion === 'es' ? '🇪🇸 España' : '🇲🇽 Latino'}) aprovisionado en la cuenta de ${client.name}!`);
+    await apiCall({ action: 'update_client', id: c.id, rd_token: token });
+    showToast(`⚡ ¡VIDEM 4K aprovisionado para ${c.name}!`);
+    await refreshBootstrapData(false);
   }
 }
 
-function quickLinkCurrentModalClient() {
-  if (!selectedClientId) return;
-  const id = selectedClientId;
-  closeClientDetailModal();
-  quickLinkClientTv(id);
+async function quickRenewClient(clientId) {
+  const c = crmClients.find(x => x.id === clientId);
+  if (!c) return;
+  const plan = prompt(`🔄 Registrar renovación para ${c.name} (${c.region}):\n1 = Pase Mensual Flex\n2 = Trimestral VIP\n3 = Semestral VIP\n4 = Anual Fundadores`, '3');
+  if (!plan) return;
+  const map = { '1': 'Pase Mensual Flex', '2': 'Trimestral VIP', '3': 'Semestral VIP', '4': 'Anual Fundadores' };
+  const chosenPlan = map[plan.trim()] || plan.trim();
+  const ref = prompt('Referencia / comprobante de pago (opcional):', '');
+  if (ref === null) return;
+  try {
+    const res = await apiCall({ action: 'register_renewal', client_id: clientId, plan: chosenPlan, reference: ref, approve_now: true });
+    if (!res.success) throw new Error(res.error);
+    showToast(`🎉 Renovación (${chosenPlan}) registrada y comisión calculada.`);
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function deleteClientPrompt(clientId) {
+  const c = crmClients.find(x => x.id === clientId);
+  if (!c || !confirm(`¿Eliminar definitivamente a ${c.name}?`)) return;
+  try {
+    const res = await apiCall({ action: 'delete_client', id: clientId });
+    if (!res.success) throw new Error(res.error);
+    showToast('🗑️ Cliente eliminado');
+    await refreshBootstrapData(false);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function verifyRdTokenInForm() {
+  const token = (document.getElementById('clientRdToken')?.value || '').trim();
+  if (!token) { showToast('⚠️ Pega primero el token de Real-Debrid'); return; }
+  showToast('⏳ Verificando token en Real-Debrid...');
+  try {
+    const res = await fetch('https://api.real-debrid.com/rest/1.0/user', { headers: { 'Authorization': 'Bearer ' + token } });
+    const data = await res.json();
+    if (data.id && data.username) {
+      const daysLeft = Math.max(0, Math.round((new Date(data.expiration).getTime() - Date.now()) / 86400000));
+      showToast(`🟢 Token RD Válido: "${data.username}" (${daysLeft} días Premium)`);
+    } else {
+      throw new Error(data.error || 'Token inválido o expirado');
+    }
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  }
+}
+
+async function provisionStremioAccountCloud(email, password, rdToken, region = 'latam') {
+  try {
+    const srvRes = await fetch(`${getApiBase()}/api/provision-stremio`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, rdToken, region })
+    });
+    const srvData = await srvRes.json();
+    if (srvData.success) return true;
+    throw new Error(srvData.error || 'Error al aprovisionar en Stremio');
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+    return false;
+  }
 }
 
 function copyClientWelcomeMessage() {
-  if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const pinMatch = String(client.user || '').match(/(\d{4})/);
+  const c = crmClients.find(x => x.id === selectedClientId);
+  if (!c) return;
+  const pinMatch = String(c.stremio_user || '').match(/(\d{4})/);
   const pin = pinMatch ? pinMatch[1] : '0000';
-  const audioLabel = client.audioRegion === 'es' ? 'Castellano (España)' : 'Español Latino';
   const msg = [
-    `✦ *¡Bienvenidos a VIDEM 4K Cinema, ${client.name}!* 🎬🍿`,
+    `✦ *¡Bienvenidos a VIDEM 4K Cinema, ${c.name}!* 🎬🍿`,
     ``,
-    `Tu sala privada de cine 4K Remux (${client.plan}) ya está activa y calibrada con *Audio ${audioLabel}* y velocidad CDN directa.`,
+    `Tu sala privada de cine 4K Remux (${c.plan}) ya está activa.`,
+    `📱 *Tu App de Control VIDEM:* https://videm.tv/app`,
+    `• *Usuario:* ${c.stremio_user}`,
+    `• *PIN:* ${pin}`,
     ``,
-    `📱 *Descarga tu App de Control VIDEM (para vincular cualquier TV en 10 segundos):*`,
-    `👉 https://videm.tv/app`,
-    `_(Ábrelo en Safari o Chrome y toca "Añadir a pantalla de inicio" para tenerla como App en tu celular)_`,
-    ``,
-    `🔑 *Tus accesos privados:*`,
-    `• *Usuario:* ${client.user}`,
-    `• *PIN de acceso:* ${pin}`,
-    ``,
-    `📺 *Cómo vincular tus televisores (sin escribir contraseñas):*`,
-    `1️⃣ Instala *Stremio* en tu Smart TV / Fire TV / TV Box y selecciona *Iniciar sesión con código*.`,
-    `2️⃣ Abre tu App *VIDEM* (https://videm.tv/app), entra con tu usuario y PIN, y escribe el código de 4 dígitos que muestra tu televisor.`,
-    `3️⃣ ¡Listo! En 2 segundos tu pantalla queda sincronizada con todo el catálogo 4K.`,
-    ``,
-    `💡 *Tip:* Recuerda que puedes vincular los televisores de tu casa dentro de tu misma red Wi-Fi (idealmente en banda 5 GHz). Cualquier duda técnica nos escribes por aquí. ¡Que disfruten la función! 🍿`
+    `🎁 *Tu Código de Referido (Gana 1 mes GRATIS por cada amigo que active su plan mensual):* *${c.referral_code || ''}*`
   ].join('\n');
-
-  copyText(msg, '📲 Mensaje de Bienvenida + App VIP copiado');
-}
-
-function saveClientModalNotes() {
-  if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const notes = document.getElementById('modalClientNotes').value;
-  client.notes = notes;
-  saveClientsToStorage();
-  showToast('💾 Notas del cliente guardadas');
-}
-
-function saveCustomClientDate() {
-  if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const dateInput = document.getElementById('modalClientEndDateInput');
-  if (!dateInput || !dateInput.value) {
-    showToast('⚠️ Selecciona una fecha válida');
-    return;
-  }
-
-  const newDate = new Date(`${dateInput.value}T23:59:59`);
-  client.endDate = newDate.toISOString();
-  if (newDate.getTime() > Date.now()) {
-    client.status = client.plan?.includes('Demo') ? 'Demo' : 'Activo';
-  } else {
-    client.status = 'Vencido';
-  }
-  saveClientsToStorage();
-  renderCrmTable();
-  openClientDetailModal(selectedClientId);
-  showToast(`📅 Fecha de vencimiento actualizada hasta el ${newDate.toLocaleDateString('es-CO')}`);
-}
-
-function extendClientSubscription() {
-  if (!selectedClientId) return;
-  const client = crmClients.find(c => c.id === selectedClientId);
-  if (!client) return;
-
-  const currentEnd = new Date(client.endDate).getTime();
-  const baseTime = Math.max(Date.now(), currentEnd);
-  // Sumar 180 días
-  const newEnd = new Date(baseTime + 180 * 24 * 60 * 60 * 1000);
-  client.endDate = newEnd.toISOString();
-  client.status = 'Activo';
-
-  saveClientsToStorage();
-  renderCrmTable();
-  openClientDetailModal(selectedClientId); // Refrescar modal
-  showToast(`🎉 Membresía renovada (+180 días) hasta ${newEnd.toLocaleDateString('es-CO')}`);
-}
-
-function quickExtendPrompt(clientId) {
-  const client = crmClients.find(c => c.id === clientId);
-  if (!client) return;
-
-  const choice = prompt(
-    `🔄 Renovar o Sumar Tiempo a:\n${client.name}\n\n` +
-    `Elige una opción:\n` +
-    `1. Sumar +30 Días (Pase Mensual Flex)\n` +
-    `2. Sumar +90 Días (Pase Trimestral)\n` +
-    `3. Sumar +180 Días (Membresía Semestral RD)\n` +
-    `4. Sumar +360 Días (Membresía Anual Completa)\n\n` +
-    `Escribe 1, 2, 3 o 4 (o el número de días):`,
-    '3'
-  );
-
-  if (!choice) return;
-
-  let daysToAdd = 0;
-  const trimmed = choice.trim();
-  if (trimmed === '1') daysToAdd = 30;
-  else if (trimmed === '2') daysToAdd = 90;
-  else if (trimmed === '3') daysToAdd = 180;
-  else if (trimmed === '4') daysToAdd = 360;
-  else {
-    const custom = parseInt(trimmed, 10);
-    if (!isNaN(custom) && custom > 0) daysToAdd = custom;
-  }
-
-  if (daysToAdd <= 0) {
-    alert('Opción no válida');
-    return;
-  }
-
-  const currentEnd = new Date(client.endDate).getTime();
-  const baseTime = Math.max(Date.now(), isNaN(currentEnd) ? Date.now() : currentEnd);
-  const newEnd = new Date(baseTime + daysToAdd * 24 * 60 * 60 * 1000);
-
-  client.endDate = newEnd.toISOString();
-  client.status = client.plan?.includes('Demo') ? 'Demo' : 'Activo';
-
-  saveClientsToStorage();
-  renderCrmTable();
-  showToast(`🎉 ¡+${daysToAdd} días sumados a ${client.name}! Nuevo vencimiento: ${newEnd.toLocaleDateString('es-CO')}`);
-}
-
-function quickEditDatePrompt(clientId) {
-  const client = crmClients.find(c => c.id === clientId);
-  if (!client) return;
-
-  const currentIso = new Date(client.endDate).toISOString().split('T')[0];
-  const newDateStr = prompt(
-    `📅 Modificar fecha exacta de vencimiento para:\n${client.name}\n\nIngresa la fecha en formato AAAA-MM-DD (ej: 2027-01-26 o 2027-04-26):`,
-    currentIso
-  );
-
-  if (!newDateStr) return;
-
-  const parsed = new Date(`${newDateStr.trim()}T23:59:59`);
-  if (isNaN(parsed.getTime())) {
-    alert('⚠️ Fecha no válida. Formato esperado: AAAA-MM-DD (ej: 2027-01-26)');
-    return;
-  }
-
-  client.endDate = parsed.toISOString();
-  client.status = parsed.getTime() > Date.now() ? (client.plan?.includes('Demo') ? 'Demo' : 'Activo') : 'Vencido';
-
-  saveClientsToStorage();
-  renderCrmTable();
-  showToast(`📅 Vencimiento actualizado para ${client.name}: ${parsed.toLocaleDateString('es-CO')}`);
-}
-
-function deleteClientPrompt(clientId) {
-  const client = crmClients.find(c => c.id === clientId);
-  if (!client) return;
-
-  if (confirm(`¿Estás seguro de eliminar a ${client.name} del CRM?`)) {
-    crmClients = crmClients.filter(c => c.id !== clientId);
-    saveClientsToStorage();
-    renderCrmTable();
-    showToast('🗑️ Cliente eliminado del CRM');
-  }
+  copyText(msg, '📲 Bienvenida + Código de Referido copiados');
 }
 
 // =========================================================================
-// 9. BACKUP & EXPORT/IMPORT
+// 11. VINCULADOR SMART TV & KILL SWITCH DEMO
 // =========================================================================
+
+function populateLinkTargetAccounts() {
+  const select = document.getElementById('linkTargetSelect');
+  if (!select) return;
+  let html = `<option value="demo">🔵 Cuenta Demo VIDEM 4K (vip.8294@videm.tv) [Cortesía]</option>`;
+  crmClients.forEach(c => {
+    if (c.id === 'cli-002') return;
+    html += `<option value="${c.id}">🟢 ${escapeHtml(c.name)} (${escapeHtml(c.stremio_user || '')}) [${escapeHtml(c.plan)}]</option>`;
+  });
+  html += `<option value="manual">⚙️ Ingresar otra cuenta manual...</option>`;
+  select.innerHTML = html;
+}
+
+function onLinkTargetSelectChange() {
+  const box = document.getElementById('manualAccountFields');
+  if (box) box.style.display = document.getElementById('linkTargetSelect')?.value === 'manual' ? 'block' : 'none';
+}
+
+function updateDemoLinkUrl(val) {
+  const code = (val || '').toUpperCase().trim();
+  const a = document.getElementById('stremioDirectAnchor');
+  if (a) a.href = code.length >= 4 ? `https://link.stremio.com/${code}` : 'https://link.stremio.com';
+}
+
+function clearTvCodeInput() {
+  const i = document.getElementById('demoTvCode');
+  if (i) { i.value = ''; i.focus(); }
+  const t = document.getElementById('linkLiveTelemetryBox');
+  if (t) t.style.display = 'none';
+}
+
+function quickLinkClientTv(clientId) {
+  switchTab('tab-operations');
+  const sel = document.getElementById('linkTargetSelect');
+  if (sel) { sel.value = clientId; onLinkTargetSelectChange(); }
+  document.getElementById('cardDemoActivator')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('demoTvCode')?.focus();
+}
+
+function quickLinkCurrentModalClient() {
+  const id = selectedClientId;
+  closeClientDetailModal();
+  if (id) quickLinkClientTv(id);
+}
+
+async function executeAutonomousLink() {
+  const code = (document.getElementById('demoTvCode')?.value || '').toUpperCase().trim();
+  if (code.length < 4) { showToast('⚠️ Ingresa el código de 4 letras del televisor'); return; }
+  const targetVal = document.getElementById('linkTargetSelect')?.value || 'demo';
+
+  let email = 'vip.8294@videm.tv', password = 'Videm4K.8294**', targetName = 'Demo VIDEM', targetPhone = '573015568904';
+  if (targetVal === 'manual') {
+    email = document.getElementById('manualStremioUser').value.trim();
+    password = document.getElementById('manualStremioPass').value.trim();
+    targetName = email;
+  } else if (targetVal !== 'demo') {
+    const c = crmClients.find(x => x.id === targetVal);
+    if (!c) return;
+    email = c.stremio_user; password = c.stremio_pass; targetName = c.name; targetPhone = c.phone;
+  }
+
+  const btn = document.getElementById('btnLinkDemo');
+  const btnText = document.getElementById('btnLinkDemoText');
+  if (btn) btn.disabled = true;
+  if (btnText) btnText.textContent = '⏳ Vinculando TV...';
+  const t0 = performance.now();
+
+  try {
+    const loginRes = await fetch('https://api.strem.io/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const authKey = (await loginRes.json()).result?.authKey;
+    if (!authKey) throw new Error('Error al iniciar sesión en Stremio con ' + email);
+
+    const srvRes = await fetch(`${getApiBase()}/api/link-device`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, authKey })
+    });
+    const srvData = await srvRes.json();
+    if (!srvData.success) throw new Error(srvData.error || 'No se pudo vincular el código');
+
+    const elapsed = ((performance.now() - t0) / 1000).toFixed(2) + 's';
+    lastDeliveryData = { name: targetName, phone: targetPhone, code, accountName: targetName, accountEmail: email };
+    const box = document.getElementById('linkLiveTelemetryBox');
+    if (box) {
+      box.style.display = 'block';
+      document.getElementById('telemetryTitle').textContent = `🎉 ¡TV (${code}) Vinculado con Éxito!`;
+      document.getElementById('telemetryLatency').textContent = `Latencia: ${elapsed}`;
+      document.getElementById('telemetryDetail').innerHTML = `Sincronizado a <strong>${escapeHtml(targetName)}</strong> (<code>${escapeHtml(email)}</code>).`;
+    }
+    showToast(`🚀 Pantalla (${code}) enlazada en ${elapsed}`);
+  } catch (err) {
+    showToast('⚠️ ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+    if (btnText) btnText.textContent = '🚀 Vincular TV en Vivo';
+  }
+}
+
+function openWhatsAppDeliveryChat() {
+  const clean = (lastDeliveryData.phone || '').replace(/[^0-9]/g, '');
+  const msg = `✦ *VIDEM 4K Cinema* 🍿\n\n¡Listo, ${lastDeliveryData.name}! Tu televisor ya quedó enlazado a nuestra red privada 4K Remux. ¡Que disfrutes la función!`;
+  if (clean.length >= 10) window.open(`https://wa.me/${clean}?text=${encodeURIComponent(msg)}`, '_blank');
+  else copyText(msg, 'Mensaje copiado');
+}
+
+function copyDeliverySuccessMessage() {
+  copyText(`✦ *VIDEM 4K Cinema* 🍿\n\n¡Listo, ${lastDeliveryData.name}! Tu televisor ya quedó enlazado a nuestra red privada 4K Remux.`, 'Mensaje copiado');
+}
+
+async function toggleDemoStream(action) {
+  showToast(action === 'cut' ? '⏳ Cortando señal Demo...' : '⏳ Restaurando señal Demo...');
+  try {
+    await fetch(`${getApiBase()}/api/toggle-demo-signal`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action })
+    });
+    setTimeout(() => refreshDemoLiveStatus(true), 500);
+  } catch (e) { showToast('⚠️ Error en conmutador demo'); }
+}
+
+async function refreshDemoLiveStatus(notify = false) {
+  const label = document.getElementById('demoStreamLabel');
+  const telemetry = document.getElementById('demoLiveTelemetry');
+  if (!label) return;
+  try {
+    const res = await fetch(`${getApiBase()}/api/toggle-demo-signal?action=status&t=${Date.now()}`);
+    const data = await res.json();
+    if (!data.success) return;
+    label.textContent = data.isOnline ? '🟢 Señal ACTIVA (80 Mbps Remux)' : `🔴 Señal CORTADA (${data.masterStatus})`;
+    if (telemetry) telemetry.textContent = data.rdActiveCount > 0 ? `🎬 RD: ${data.rdActiveCount} stream(s) activos` : '🧊 RD: 0 streams activos';
+    if (notify) showToast(data.isOnline ? '🟢 Demo ONLINE' : '🔴 Demo CORTADA');
+  } catch (e) {}
+}
+
+// =========================================================================
+// 12. UTILIDADES, RELOJ & EXPORTAR
+// =========================================================================
+
+function startLiveClock() {
+  const update = () => {
+    const el = document.getElementById('liveClock');
+    if (el) el.textContent = new Date().toLocaleTimeString('es-CO', { timeZone: 'America/Bogota', hour12: false });
+  };
+  update();
+  setInterval(update, 1000);
+}
 
 function exportClientsJSON() {
-  const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(crmClients, null, 2));
-  const downloadAnchor = document.createElement('a');
-  const dateStr = new Date().toISOString().split('T')[0];
-  downloadAnchor.setAttribute('href', dataStr);
-  downloadAnchor.setAttribute('download', `VIDEM_CRM_Backup_${dateStr}.json`);
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  downloadAnchor.remove();
-  showToast('📥 Copia de seguridad descargada en JSON');
+  const a = document.createElement('a');
+  a.href = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ clients: crmClients, payments: crmPayments, expenses: crmExpenses }, null, 2));
+  a.download = `VIDEM_Backup_${new Date().toISOString().split('T')[0]}.json`;
+  a.click();
+  showToast('📥 Respaldo JSON descargado');
 }
-
-function importClientsJSON(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-
-  const reader = new FileReader();
-  reader.onload = function(e) {
-    try {
-      const imported = JSON.parse(e.target.result);
-      if (Array.isArray(imported)) {
-        crmClients = imported;
-        saveClientsToStorage();
-        renderCrmTable();
-        showToast(`📤 Se restauraron ${imported.length} clientes exitosamente`);
-      } else {
-        alert('El archivo no contiene un listado válido de clientes');
-      }
-    } catch (err) {
-      alert('Error al leer el archivo JSON: ' + err.message);
-    }
-  };
-  reader.readAsText(file);
-}
-
-// =========================================================================
-// 10. UTILITIES
-// =========================================================================
 
 function copyField(fieldId) {
   const input = document.getElementById(fieldId);
-  if (input) {
-    copyText(input.value, 'Copiado al portapapeles');
-  }
+  if (input) copyText(input.value, 'Copiado al portapapeles');
 }
 
-function copyText(text, successMsg) {
-  navigator.clipboard.writeText(text).then(() => {
-    showToast(successMsg || 'Copiado al portapapeles');
-  }).catch(() => {
-    // Fallback
-    const textArea = document.createElement('textarea');
-    textArea.value = text;
-    document.body.appendChild(textArea);
-    textArea.select();
-    document.execCommand('copy');
-    document.body.removeChild(textArea);
-    showToast(successMsg || 'Copiado al portapapeles');
-  });
+function copyText(text, msg) {
+  navigator.clipboard.writeText(text).then(() => showToast(msg || 'Copiado')).catch(() => showToast('⚠️ No se pudo copiar'));
 }
 
 function showToast(message) {
@@ -1594,99 +1328,28 @@ function showToast(message) {
   if (!toast) return;
   toast.textContent = message;
   toast.classList.add('show');
-  setTimeout(() => {
-    toast.classList.remove('show');
-  }, 3000);
+  setTimeout(() => toast.classList.remove('show'), 3200);
 }
 
 function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+  return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
-// =========================================================================
-// 11. PROGRESSIVE WEB APP (PWA) & MOBILE INTEGRATION
-// =========================================================================
-
-let deferredPwaPrompt = null;
-
-// Capturar evento de instalación de PWA en navegadores compatibles (Android / Chromium)
+// PWA Install
+let deferredPrompt = null;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
-  deferredPwaPrompt = e;
+  deferredPrompt = e;
   const btn = document.getElementById('btnPwaInstall');
   if (btn) btn.style.display = 'inline-flex';
 });
 
-// Registrar Service Worker para PWA
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js')
-      .then((reg) => {
-        console.log('[VIDEM PWA] Service Worker registrado exitosamente:', reg.scope);
-      })
-      .catch((err) => {
-        console.warn('[VIDEM PWA] Error al registrar Service Worker:', err);
-      });
-  });
-}
-
-function checkPwaDisplayState() {
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-  const btn = document.getElementById('btnPwaInstall');
-  if (!btn) return;
-
-  if (isStandalone) {
-    btn.style.display = 'none';
-  } else {
-    // Si no está instalada, mostrar el botón para permitir acceso rápido
-    btn.style.display = 'inline-flex';
-  }
-}
-
 function triggerPwaInstall() {
-  const isIos = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
-  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
-
-  if (isStandalone) {
-    showToast('✅ Ya estás operando VIDEM Admin en modo PWA instalada.');
-    return;
-  }
-
-  if (deferredPwaPrompt) {
-    deferredPwaPrompt.prompt();
-    deferredPwaPrompt.userChoice.then((choiceResult) => {
-      if (choiceResult.outcome === 'accepted') {
-        showToast('🎉 ¡VIDEM Admin instalada en tu pantalla principal!');
-      }
-      deferredPwaPrompt = null;
-    });
-  } else if (isIos) {
-    openIosInstallModal();
-  } else {
-    showToast('📱 En el menú del navegador (⋮), pulsa "Instalar aplicación" o "Agregar a pantalla principal".');
-  }
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  deferredPrompt = null;
 }
 
-function openIosInstallModal() {
-  const modal = document.getElementById('iosInstallModal');
-  if (modal) modal.style.display = 'flex';
-}
-
-function closeIosInstallModal() {
-  const modal = document.getElementById('iosInstallModal');
-  if (modal) modal.style.display = 'none';
-}
-
-// Global initialization on DOM ready
 document.addEventListener('DOMContentLoaded', () => {
   checkExistingAuth();
-  checkPwaDisplayState();
-  refreshDemoLiveStatus(false);
 });
-

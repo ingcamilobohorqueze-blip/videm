@@ -1,0 +1,764 @@
+const https = require('https');
+const crypto = require('crypto');
+
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://crkkakwpiggnbuwqopsc.supabase.co';
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNya2tha3dwaWdnbmJ1d3FvcHNjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzQzNTg3MSwiZXhwIjoyMTA5MDExODcxfQ.n4yTSUUIC4QL-_UKPJSs2qvPwCNJVoFcf-kbZqEpRo4';
+const TOKEN_SECRET = process.env.VIDEM_ADMIN_SECRET || 'videm_levanna_rbac_hmac_2026_secret_key';
+const PASS_SALT = 'videm_rbac_v1:';
+
+// Esquema oficial de precios y comisiones (sincronizado con calculadora-costos-comisiones.html)
+const PRICING_RULES = {
+  ES: {
+    currency: 'EUR',
+    entity: 'levanna_llc',
+    plans: {
+      'Pase Mensual Flex': { days: 30, price: 9.99, label: '9,99 €', commPartner: 2.40, commStandard: 1.80 },
+      'Trimestral VIP':    { days: 90, price: 27.99, label: '27,99 €', commPartner: 7.20, commStandard: 5.00 },
+      'Semestral VIP':     { days: 180, price: 49.99, label: '49,99 €', commPartner: 14.50, commStandard: 10.00 },
+      'Anual Fundadores':  { days: 365, price: 89.99, label: '89,99 €', commPartner: 25.00, commStandard: 18.00 },
+      'Demo VIP':          { days: 1, price: 0, label: 'Cortesía', commPartner: 0, commStandard: 0 }
+    }
+  },
+  CO: {
+    currency: 'COP',
+    entity: 'levanna_sas',
+    plans: {
+      'Pase Mensual Flex': { days: 30, price: 55000, label: '$55.000 COP', commPartner: 14000, commStandard: 10000 },
+      'Trimestral VIP':    { days: 90, price: 145000, label: '$145.000 COP', commPartner: 35000, commStandard: 25000 },
+      'Semestral VIP':     { days: 180, price: 240000, label: '$240.000 COP', commPartner: 65000, commStandard: 45000 },
+      'Anual Fundadores':  { days: 365, price: 440000, label: '$440.000 COP', commPartner: 115000, commStandard: 80000 },
+      'Demo VIP':          { days: 1, price: 0, label: 'Cortesía', commPartner: 0, commStandard: 0 }
+    }
+  },
+  US: {
+    currency: 'USD',
+    entity: 'levanna_llc',
+    plans: {
+      'Pase Mensual Flex': { days: 30, price: 14.99, label: '$14.99 USD', commPartner: 4.00, commStandard: 2.75 },
+      'Trimestral VIP':    { days: 90, price: 39.99, label: '$39.99 USD', commPartner: 10.00, commStandard: 7.50 },
+      'Semestral VIP':     { days: 180, price: 69.99, label: '$69.99 USD', commPartner: 20.00, commStandard: 14.00 },
+      'Anual Fundadores':  { days: 365, price: 119.99, label: '$119.99 USD', commPartner: 34.00, commStandard: 22.00 },
+      'Demo VIP':          { days: 1, price: 0, label: 'Cortesía', commPartner: 0, commStandard: 0 }
+    }
+  }
+};
+
+function hashPassword(password) {
+  return crypto.createHash('sha256').update(PASS_SALT + String(password)).digest('hex');
+}
+
+// Fallback local si las tablas SQL aún no se han ejecutado en Supabase
+const FALLBACK_USERS = [
+  { id: '00000000-0000-0000-0000-000000000001', username: 'camilo', full_name: 'Camilo Bohórquez (Super Admin)', email: 'ing.camilobohorqueze@gmail.com', role: 'superadmin', tier: 'owner', region: 'ALL', renewal_rate: 1.0, advisor_code: 'VIDEM-HQ', pass_hash: hashPassword('VidemAdmin2026!'), active: true },
+  { id: '00000000-0000-0000-0000-000000000002', username: 'natalia', full_name: 'Natalia Arias (Finanzas & Control)', email: 'mona_arias@hotmail.com', role: 'finance_ops', tier: 'finance', region: 'ALL', renewal_rate: 1.0, advisor_code: 'LEVANNA-FIN', pass_hash: hashPassword('NataliaVidem2026!'), active: true },
+  { id: '00000000-0000-0000-0000-000000000003', username: 'espana', full_name: 'Socio España (Operación ES)', email: null, role: 'advisor', tier: 'partner_es', region: 'ES', renewal_rate: 1.0, advisor_code: 'ES-SOCIO', pass_hash: hashPassword('VidemES2026!'), active: true },
+  { id: '00000000-0000-0000-0000-000000000004', username: 'colombia', full_name: 'Asesor Colombia & USA', email: null, role: 'advisor', tier: 'sales_co_us', region: 'CO', renewal_rate: 0.7, advisor_code: 'CO-ASESOR', pass_hash: hashPassword('VidemCO2026!'), active: true }
+];
+
+function signToken(payload) {
+  const data = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })).toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyToken(token) {
+  if (!token || !token.includes('.')) return null;
+  const [data, sig] = token.split('.');
+  const expected = crypto.createHmac('sha256', TOKEN_SECRET).update(data).digest('base64url');
+  if (sig !== expected) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+    if (parsed.exp && parsed.exp < Date.now()) return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function sbRequest(path, method = 'GET', body = null, extraHeaders = {}) {
+  return new Promise((resolve) => {
+    const url = new URL(SUPABASE_URL + path);
+    const payload = body ? JSON.stringify(body) : null;
+    const headers = {
+      'apikey': SUPABASE_KEY,
+      'Authorization': 'Bearer ' + SUPABASE_KEY,
+      'Content-Type': 'application/json',
+      'Prefer': 'return=representation',
+      ...extraHeaders
+    };
+    if (payload) headers['Content-Length'] = Buffer.byteLength(payload);
+
+    const req = https.request({
+      hostname: url.hostname,
+      port: 443,
+      path: url.pathname + url.search,
+      method,
+      headers
+    }, (res) => {
+      let raw = '';
+      res.on('data', c => raw += c);
+      res.on('end', () => {
+        try {
+          resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, data: raw ? JSON.parse(raw) : null });
+        } catch (e) {
+          resolve({ ok: false, status: res.statusCode, raw });
+        }
+      });
+    });
+    req.on('error', (err) => resolve({ ok: false, status: 500, error: err.message }));
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+// Calcula el costo mínimo real en Real-Debrid (EUR) para cubrir N días acumulados de bono por referido
+// RD tarifas: 180d = 16€, 90d = 9€, 30d = 4€
+function computeOptimalRdReserveEur(daysPending) {
+  let d = Math.max(0, Number(daysPending) || 0);
+  if (d === 0) return 0;
+  let eur = 0;
+  while (d >= 180) { eur += 16; d -= 180; }
+  while (d >= 90)  { eur += 9;  d -= 90;  }
+  while (d > 0)    { eur += 4;  d -= 30;  }
+  return eur;
+}
+
+function sanitizeClientForAdvisor(c) {
+  return {
+    id: c.id,
+    name: c.name,
+    phone: c.phone,
+    region: c.region,
+    currency: c.currency,
+    entity: c.entity,
+    plan: c.plan,
+    price_amount: c.price_amount,
+    price_label: c.price_label,
+    audio_region: c.audio_region,
+    status: c.status,
+    source_type: c.source_type,
+    advisor_id: c.advisor_id,
+    referral_code: c.referral_code,
+    start_date: c.start_date,
+    end_date: c.end_date,
+    approved_by: c.approved_by,
+    approved_at: c.approved_at,
+    created_at: c.created_at
+    // NUNCA exponer stremio_user, stremio_pass, rd_email, rd_username_suggested, rd_token ni notes técnicas al asesor
+  };
+}
+
+function buildRdUsernameSuggestion(stremioEmail) {
+  return String(stremioEmail || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '')
+    .slice(0, 24);
+}
+
+function computeCommission({ region, plan, paymentType, advisor, isReferralFirstMonth }) {
+  if (!advisor) return 0;
+  // Regla España y general: el primer mes de un referido financia el mes gratis del referente (comisión 0)
+  if (isReferralFirstMonth && paymentType === 'new') return 0;
+
+  const regConfig = PRICING_RULES[region] || PRICING_RULES.CO;
+  const planConfig = regConfig.plans[plan] || regConfig.plans['Pase Mensual Flex'];
+  if (!planConfig) return 0;
+
+  const baseComm = advisor.tier === 'partner_es' ? planConfig.commPartner : planConfig.commStandard;
+  if (paymentType === 'renewal') {
+    const rate = advisor.renewal_rate != null ? Number(advisor.renewal_rate) : (advisor.tier === 'partner_es' ? 1.0 : 0.7);
+    return Number((baseComm * rate).toFixed(2));
+  }
+  return Number(baseComm.toFixed(2));
+}
+
+function sendJson(res, status, payload) {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (res.status && res.json) return res.status(status).json(payload);
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(payload));
+}
+
+module.exports = async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+
+  if (req.method === 'OPTIONS') return res.status(200).end();
+
+  const parsedUrl = new URL(req.url || '', 'http://localhost');
+  const body = req.body || {};
+  const action = body.action || parsedUrl.searchParams.get('action') || '';
+
+  // =========================================================================
+  // 1. LOGIN (No requiere token previo)
+  // =========================================================================
+  if (action === 'login') {
+    const username = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '').trim();
+    if (!username || !password) {
+      return sendJson(res, 400, { success: false, error: 'Ingresa usuario y contraseña.' });
+    }
+
+    const enteredHash = hashPassword(password);
+    // Permitir también claves legacy solo para camilo si se usa clave rápida
+    const legacyCamiloMatch = username === 'camilo' && ['VidemAdmin2026!', 'videm2026', 'camilo2026'].includes(password);
+
+    let dbReady = true;
+    let user = null;
+
+    const sbRes = await sbRequest(`/rest/v1/team_members?username=eq.${encodeURIComponent(username)}&active=eq.true&limit=1`);
+    if (sbRes.ok && Array.isArray(sbRes.data)) {
+      user = sbRes.data[0] || null;
+    } else {
+      dbReady = false;
+      user = FALLBACK_USERS.find(u => u.username === username && u.active) || null;
+    }
+
+    if (!user || (user.pass_hash !== enteredHash && !legacyCamiloMatch)) {
+      return sendJson(res, 401, { success: false, error: 'Usuario o contraseña incorrectos.' });
+    }
+
+    const sessionUser = {
+      id: user.id,
+      username: user.username,
+      full_name: user.full_name,
+      email: user.email,
+      role: user.role,
+      tier: user.tier,
+      region: user.region,
+      renewal_rate: Number(user.renewal_rate),
+      advisor_code: user.advisor_code
+    };
+
+    const token = signToken(sessionUser);
+    return sendJson(res, 200, { success: true, token, user: sessionUser, dbReady });
+  }
+
+  // =========================================================================
+  // 2. AUTENTICACIÓN PARA TODAS LAS DEMÁS ACCIONES
+  // =========================================================================
+  const authHeader = req.headers.authorization || req.headers.Authorization || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : (body.token || '');
+  const currentUser = verifyToken(bearerToken);
+
+  if (!currentUser) {
+    return sendJson(res, 401, { success: false, error: 'Sesión expirada o no autorizada. Inicia sesión nuevamente.' });
+  }
+
+  const isSuperAdmin = currentUser.role === 'superadmin';
+  const isFinance = currentUser.role === 'finance_ops';
+  const isPrivileged = isSuperAdmin || isFinance;
+  const isAdvisor = currentUser.role === 'advisor';
+
+  // =========================================================================
+  // 3. BOOTSTRAP (Carga completa filtrada por rol)
+  // =========================================================================
+  if (action === 'bootstrap') {
+    const [teamRes, clientsRes, paymentsRes, referralsRes, expensesRes] = await Promise.all([
+      sbRequest('/rest/v1/team_members?select=id,username,full_name,email,role,tier,region,renewal_rate,advisor_code,active,created_at&order=created_at.asc'),
+      isAdvisor
+        ? sbRequest(`/rest/v1/crm_clients?advisor_id=eq.${encodeURIComponent(currentUser.id)}&order=created_at.desc`)
+        : sbRequest('/rest/v1/crm_clients?order=created_at.desc'),
+      isAdvisor
+        ? sbRequest(`/rest/v1/crm_payments?advisor_id=eq.${encodeURIComponent(currentUser.id)}&order=created_at.desc`)
+        : sbRequest('/rest/v1/crm_payments?order=created_at.desc'),
+      isPrivileged
+        ? sbRequest('/rest/v1/crm_referrals?order=created_at.desc')
+        : Promise.resolve({ ok: true, data: [] }),
+      isPrivileged
+        ? sbRequest('/rest/v1/crm_expenses?order=paid_at.desc')
+        : Promise.resolve({ ok: true, data: [] })
+    ]);
+
+    const dbReady = teamRes.ok && clientsRes.ok && paymentsRes.ok;
+    if (!dbReady) {
+      return sendJson(res, 200, {
+        success: true,
+        dbReady: false,
+        user: currentUser,
+        pricing: PRICING_RULES,
+        team: isPrivileged ? FALLBACK_USERS.map(({ pass_hash, ...rest }) => rest) : [],
+        clients: [],
+        payments: [],
+        referrals: [],
+        expenses: [],
+        rdBonusReserveEur: 0
+      });
+    }
+
+    const rawClients = Array.isArray(clientsRes.data) ? clientsRes.data : [];
+    const clients = isAdvisor ? rawClients.map(sanitizeClientForAdvisor) : rawClients;
+    const payments = Array.isArray(paymentsRes.data) ? paymentsRes.data : [];
+    const referrals = Array.isArray(referralsRes.data) ? referralsRes.data : [];
+    const expenses = Array.isArray(expensesRes.data) ? expensesRes.data : [];
+    const team = isPrivileged && Array.isArray(teamRes.data) ? teamRes.data : [];
+
+    // Calcular reserva exacta "No Tocar" para bonos RD pendientes (usando escala 4€/9€/16€)
+    let rdBonusReserveEur = 0;
+    let totalBonusDaysPending = 0;
+    if (isPrivileged) {
+      rawClients.forEach(c => {
+        const pendingDays = Number(c.referral_bonus_days_pending || 0);
+        if (pendingDays > 0) {
+          totalBonusDaysPending += pendingDays;
+          rdBonusReserveEur += computeOptimalRdReserveEur(pendingDays);
+        }
+      });
+    }
+
+    return sendJson(res, 200, {
+      success: true,
+      dbReady: true,
+      user: currentUser,
+      pricing: PRICING_RULES,
+      team,
+      clients,
+      payments,
+      referrals,
+      expenses,
+      rdBonusReserveEur,
+      totalBonusDaysPending
+    });
+  }
+
+  // =========================================================================
+  // 4. CREAR CLIENTE + PAGO ASOCIADO
+  // =========================================================================
+  if (action === 'create_client') {
+    const name = String(body.name || '').trim();
+    const phone = String(body.phone || '').trim();
+    const region = ['CO', 'ES', 'US'].includes(body.region) ? body.region : (currentUser.region !== 'ALL' ? currentUser.region : 'CO');
+    const plan = String(body.plan || 'Semestral VIP').trim();
+    const audioRegion = body.audio_region === 'es' ? 'es' : 'latam';
+    const gateway = String(body.gateway || (region === 'CO' ? 'Wompi' : 'Stripe')).trim();
+    const reference = String(body.reference || '').trim();
+
+    if (!name || !phone) {
+      return sendJson(res, 400, { success: false, error: 'Nombre y WhatsApp son obligatorios.' });
+    }
+
+    const regCfg = PRICING_RULES[region] || PRICING_RULES.CO;
+    const planCfg = regCfg.plans[plan] || regCfg.plans['Pase Mensual Flex'];
+
+    // Obtener equipo para resolver asesor (y regla España 100% cartera cuñado)
+    const teamRes = await sbRequest('/rest/v1/team_members?active=eq.true');
+    const team = Array.isArray(teamRes.data) ? teamRes.data : [];
+
+    let sourceType = ['advisor', 'referral', 'organic', 'flyer'].includes(body.source_type) ? body.source_type : 'organic';
+    let advisorId = body.advisor_id || null;
+
+    if (isAdvisor) {
+      sourceType = body.referred_by_client_id ? 'referral' : 'advisor';
+      advisorId = currentUser.id;
+    } else if (region === 'ES' && !advisorId) {
+      // Regla: Cartera de España pertenece 100% al Socio España (cuñado)
+      const esPartner = team.find(t => t.tier === 'partner_es' || t.region === 'ES');
+      if (esPartner) advisorId = esPartner.id;
+    }
+
+    const advisorObj = team.find(t => t.id === advisorId) || null;
+    const referredByClientId = sourceType === 'referral' ? (body.referred_by_client_id || null) : null;
+    const isReferralFirstMonth = Boolean(referredByClientId);
+
+    // Estado inicial: Asesores SIEMPRE crean en 'Pendiente Pago' (requiere aprobación de Natalia).
+    // Natalia y Camilo pueden crear directo como Activo o Pendiente Pago.
+    const requestedStatus = String(body.status || 'Pendiente Pago');
+    const initialStatus = isAdvisor ? 'Pendiente Pago' : requestedStatus;
+    const isDirectApproved = isPrivileged && (initialStatus === 'Activo' || initialStatus === 'Demo');
+
+    const now = new Date();
+    const endDate = new Date(now.getTime() + (planCfg.days || 30) * 24 * 60 * 60 * 1000).toISOString();
+    const randomCode = Math.floor(1000 + Math.random() * 9000);
+    const clientId = 'cli-' + Date.now();
+    const referralCode = 'VIDEM-' + name.replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 4) + randomCode;
+
+    const stremioUser = isPrivileged ? (body.stremio_user || `vip.${randomCode}@videm.tv`) : `vip.${randomCode}@videm.tv`;
+    const stremioPass = isPrivileged ? (body.stremio_pass || `Videm4K.${randomCode}!`) : `Videm4K.${randomCode}!`;
+    const rdEmail = isPrivileged ? (body.rd_email || 'ing.camilobohorqueze@gmail.com') : '';
+    const rdUsernameSuggested = buildRdUsernameSuggestion(stremioUser);
+    const rdToken = isPrivileged ? String(body.rd_token || '').trim() : '';
+
+    const clientRow = {
+      id: clientId,
+      name,
+      phone,
+      region,
+      currency: regCfg.currency,
+      entity: regCfg.entity,
+      plan,
+      price_amount: Number(body.price_amount != null ? body.price_amount : planCfg.price),
+      price_label: body.price_label || planCfg.label,
+      audio_region: audioRegion,
+      stremio_user: stremioUser,
+      stremio_pass: stremioPass,
+      rd_email: rdEmail,
+      rd_username_suggested: rdUsernameSuggested,
+      rd_token: rdToken,
+      status: initialStatus,
+      source_type: sourceType,
+      advisor_id: advisorId,
+      referred_by_client_id: referredByClientId,
+      referral_code: referralCode,
+      referral_bonus_days_pending: 0,
+      start_date: now.toISOString(),
+      end_date: endDate,
+      notes: String(body.notes || `Creado por ${currentUser.full_name} el ${now.toLocaleDateString('es-CO')}.`),
+      created_by: currentUser.username,
+      approved_by: isDirectApproved ? currentUser.username : null,
+      approved_at: isDirectApproved ? now.toISOString() : null
+    };
+
+    const insClient = await sbRequest('/rest/v1/crm_clients', 'POST', clientRow);
+    if (!insClient.ok) {
+      return sendJson(res, 500, { success: false, error: 'Error al guardar cliente en Supabase.', detail: insClient.data || insClient.raw });
+    }
+
+    // Crear registro de pago (excepto si es Demo de cortesía)
+    let createdPayment = null;
+    if (plan !== 'Demo VIP' && clientRow.price_amount > 0) {
+      const commAmount = computeCommission({
+        region,
+        plan,
+        paymentType: 'new',
+        advisor: advisorObj,
+        isReferralFirstMonth
+      });
+
+      const paymentRow = {
+        client_id: clientId,
+        client_name: name,
+        advisor_id: advisorId,
+        payment_type: 'new',
+        plan,
+        region,
+        entity: regCfg.entity,
+        currency: regCfg.currency,
+        amount: clientRow.price_amount,
+        gateway,
+        reference,
+        status: isDirectApproved ? 'approved' : 'pending',
+        is_referral_first_month: isReferralFirstMonth,
+        commission_amount: commAmount,
+        commission_status: commAmount > 0 ? 'pending_payout' : 'none',
+        approved_by: isDirectApproved ? currentUser.username : null,
+        approved_at: isDirectApproved ? now.toISOString() : null,
+        created_by: currentUser.username
+      };
+
+      const insPay = await sbRequest('/rest/v1/crm_payments', 'POST', paymentRow);
+      createdPayment = Array.isArray(insPay.data) ? insPay.data[0] : null;
+
+      // Si es referido efectivo (plan mensual o superior)
+      if (referredByClientId) {
+        await sbRequest('/rest/v1/crm_referrals', 'POST', {
+          referrer_client_id: referredByClientId,
+          referred_client_id: clientId,
+          payment_id: createdPayment?.id || null,
+          bonus_days: 30,
+          status: isDirectApproved ? 'approved_pending_rd' : 'pending_approval',
+          approved_by: isDirectApproved ? currentUser.username : null,
+          approved_at: isDirectApproved ? now.toISOString() : null
+        });
+
+        // Si se aprobó directo, sumar +30 días al cliente referente de inmediato
+        if (isDirectApproved) {
+          await applyReferralBonusToReferrer(referredByClientId, 30);
+        }
+      }
+    }
+
+    return sendJson(res, 200, {
+      success: true,
+      client: isAdvisor ? sanitizeClientForAdvisor(clientRow) : clientRow,
+      payment: createdPayment
+    });
+  }
+
+  // =========================================================================
+  // 5. REGISTRAR RENOVACIÓN (Asesor la deja pendiente; Natalia/Camilo aprueban)
+  // =========================================================================
+  if (action === 'register_renewal') {
+    const clientId = String(body.client_id || '').trim();
+    const plan = String(body.plan || 'Pase Mensual Flex').trim();
+    const gateway = String(body.gateway || 'Wompi').trim();
+    const reference = String(body.reference || '').trim();
+
+    const cRes = await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(clientId)}&limit=1`);
+    const client = Array.isArray(cRes.data) ? cRes.data[0] : null;
+    if (!client) return sendJson(res, 404, { success: false, error: 'Cliente no encontrado.' });
+    if (isAdvisor && client.advisor_id !== currentUser.id) {
+      return sendJson(res, 403, { success: false, error: 'No tienes permiso sobre este cliente.' });
+    }
+
+    const regCfg = PRICING_RULES[client.region] || PRICING_RULES.CO;
+    const planCfg = regCfg.plans[plan] || regCfg.plans['Pase Mensual Flex'];
+
+    let advisorObj = null;
+    if (client.advisor_id) {
+      const aRes = await sbRequest(`/rest/v1/team_members?id=eq.${encodeURIComponent(client.advisor_id)}&limit=1`);
+      advisorObj = Array.isArray(aRes.data) ? aRes.data[0] : null;
+    }
+
+    const commAmount = computeCommission({
+      region: client.region,
+      plan,
+      paymentType: 'renewal',
+      advisor: advisorObj,
+      isReferralFirstMonth: false // En renovaciones SIEMPRE aplica comisión (ES 100%, CO/US 70%)
+    });
+
+    const approveNow = isPrivileged && body.approve_now !== false;
+    const now = new Date();
+
+    const payRes = await sbRequest('/rest/v1/crm_payments', 'POST', {
+      client_id: client.id,
+      client_name: client.name,
+      advisor_id: client.advisor_id,
+      payment_type: 'renewal',
+      plan,
+      region: client.region,
+      entity: client.entity || regCfg.entity,
+      currency: client.currency || regCfg.currency,
+      amount: Number(body.amount != null ? body.amount : planCfg.price),
+      gateway,
+      reference,
+      status: approveNow ? 'approved' : 'pending',
+      is_referral_first_month: false,
+      commission_amount: commAmount,
+      commission_status: commAmount > 0 ? 'pending_payout' : 'none',
+      approved_by: approveNow ? currentUser.username : null,
+      approved_at: approveNow ? now.toISOString() : null,
+      created_by: currentUser.username
+    });
+
+    if (approveNow) {
+      const baseMs = Math.max(Date.now(), new Date(client.end_date).getTime() || Date.now());
+      const newEnd = new Date(baseMs + (planCfg.days || 30) * 24 * 60 * 60 * 1000).toISOString();
+      await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(client.id)}`, 'PATCH', {
+        plan,
+        status: 'Activo',
+        end_date: newEnd,
+        approved_by: currentUser.username,
+        approved_at: now.toISOString(),
+        updated_at: now.toISOString()
+      });
+    }
+
+    return sendJson(res, 200, { success: true, payment: Array.isArray(payRes.data) ? payRes.data[0] : null });
+  }
+
+  // =========================================================================
+  // 6. ACCIONES EXCLUSIVAS DE NATALIA (FINANZAS) Y CAMILO (SUPER ADMIN)
+  // =========================================================================
+  if (!isPrivileged) {
+    return sendJson(res, 403, { success: false, error: 'Acción restringida únicamente a Finanzas (Natalia) o Super Admin.' });
+  }
+
+  if (action === 'approve_payment') {
+    const paymentId = String(body.payment_id || '').trim();
+    const pRes = await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(paymentId)}&limit=1`);
+    const payment = Array.isArray(pRes.data) ? pRes.data[0] : null;
+    if (!payment) return sendJson(res, 404, { success: false, error: 'Pago no encontrado.' });
+    if (payment.status === 'approved') return sendJson(res, 200, { success: true, message: 'Ya estaba aprobado.' });
+
+    const now = new Date();
+    await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(paymentId)}`, 'PATCH', {
+      status: 'approved',
+      approved_by: currentUser.username,
+      approved_at: now.toISOString()
+    });
+
+    // Actualizar cliente
+    const cRes = await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(payment.client_id)}&limit=1`);
+    const client = Array.isArray(cRes.data) ? cRes.data[0] : null;
+    if (client) {
+      const regCfg = PRICING_RULES[client.region] || PRICING_RULES.CO;
+      const planCfg = regCfg.plans[payment.plan] || regCfg.plans['Pase Mensual Flex'];
+      const baseMs = payment.payment_type === 'renewal'
+        ? Math.max(Date.now(), new Date(client.end_date).getTime() || Date.now())
+        : Date.now();
+      const newEnd = new Date(baseMs + (planCfg.days || 30) * 24 * 60 * 60 * 1000).toISOString();
+
+      await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(client.id)}`, 'PATCH', {
+        status: 'Activo',
+        plan: payment.plan,
+        end_date: newEnd,
+        approved_by: currentUser.username,
+        approved_at: now.toISOString(),
+        updated_at: now.toISOString()
+      });
+
+      // Si había un referido pendiente vinculado a este pago, aprobarlo y sumar +30d al referente
+      const refRes = await sbRequest(`/rest/v1/crm_referrals?payment_id=eq.${encodeURIComponent(paymentId)}&status=eq.pending_approval`);
+      if (Array.isArray(refRes.data) && refRes.data.length > 0) {
+        const ref = refRes.data[0];
+        await sbRequest(`/rest/v1/crm_referrals?id=eq.${encodeURIComponent(ref.id)}`, 'PATCH', {
+          status: 'approved_pending_rd',
+          approved_by: currentUser.username,
+          approved_at: now.toISOString()
+        });
+        await applyReferralBonusToReferrer(ref.referrer_client_id, ref.bonus_days || 30);
+      }
+    }
+
+    return sendJson(res, 200, { success: true });
+  }
+
+  if (action === 'reject_payment') {
+    const paymentId = String(body.payment_id || '').trim();
+    await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(paymentId)}`, 'PATCH', {
+      status: 'rejected',
+      commission_status: 'none',
+      approved_by: currentUser.username,
+      approved_at: new Date().toISOString()
+    });
+    return sendJson(res, 200, { success: true });
+  }
+
+  if (action === 'pay_commissions') {
+    const paymentIds = Array.isArray(body.payment_ids) ? body.payment_ids : [];
+    const note = String(body.note || '').trim();
+    if (paymentIds.length === 0) return sendJson(res, 400, { success: false, error: 'Selecciona al menos una comisión.' });
+
+    const now = new Date().toISOString();
+    for (const pid of paymentIds) {
+      await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(pid)}`, 'PATCH', {
+        commission_status: 'paid',
+        commission_paid_at: now,
+        commission_paid_by: currentUser.username,
+        commission_payout_note: note
+      });
+    }
+    return sendJson(res, 200, { success: true, count: paymentIds.length });
+  }
+
+  if (action === 'provision_referral_rd') {
+    const referrerClientId = String(body.referrer_client_id || '').trim();
+    const realCostEur = Number(body.real_cost_eur || 0);
+    const note = String(body.note || 'Recarga bloque Real-Debrid por bonos de referido').trim();
+    const now = new Date().toISOString();
+
+    await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(referrerClientId)}`, 'PATCH', {
+      referral_bonus_days_pending: 0,
+      updated_at: now
+    });
+    await sbRequest(`/rest/v1/crm_referrals?referrer_client_id=eq.${encodeURIComponent(referrerClientId)}&status=eq.approved_pending_rd`, 'PATCH', {
+      status: 'provisioned_rd',
+      provisioned_at: now
+    });
+
+    if (realCostEur > 0) {
+      await sbRequest('/rest/v1/crm_expenses', 'POST', {
+        entity: 'levanna_llc',
+        currency: 'EUR',
+        category: 'Real-Debrid',
+        provider_name: 'Real-Debrid (Bonos Referidos)',
+        amount: realCostEur,
+        description: note,
+        paid_by: currentUser.username,
+        paid_at: now
+      });
+    }
+    return sendJson(res, 200, { success: true });
+  }
+
+  if (action === 'create_expense') {
+    const entity = body.entity === 'levanna_llc' ? 'levanna_llc' : 'levanna_sas';
+    const currency = ['COP', 'EUR', 'USD'].includes(body.currency) ? body.currency : (entity === 'levanna_sas' ? 'COP' : 'EUR');
+    const amount = Number(body.amount || 0);
+    const provider_name = String(body.provider_name || '').trim();
+    const category = String(body.category || 'Real-Debrid').trim();
+    const description = String(body.description || '').trim();
+
+    if (!provider_name || amount <= 0) {
+      return sendJson(res, 400, { success: false, error: 'Proveedor y monto mayor a 0 son obligatorios.' });
+    }
+
+    const expRes = await sbRequest('/rest/v1/crm_expenses', 'POST', {
+      entity,
+      currency,
+      category,
+      provider_name,
+      amount,
+      description,
+      paid_by: currentUser.username,
+      paid_at: new Date().toISOString()
+    });
+    return sendJson(res, 200, { success: true, expense: Array.isArray(expRes.data) ? expRes.data[0] : null });
+  }
+
+  if (action === 'update_client') {
+    const clientId = String(body.id || '').trim();
+    const updates = { updated_at: new Date().toISOString() };
+    const allowed = ['name', 'phone', 'plan', 'status', 'audio_region', 'stremio_user', 'stremio_pass', 'rd_email', 'rd_username_suggested', 'rd_token', 'end_date', 'notes', 'advisor_id'];
+    allowed.forEach(k => {
+      if (body[k] !== undefined) updates[k] = body[k];
+    });
+    if (updates.stremio_user && !updates.rd_username_suggested) {
+      updates.rd_username_suggested = buildRdUsernameSuggestion(updates.stremio_user);
+    }
+
+    const uRes = await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(clientId)}`, 'PATCH', updates);
+    return sendJson(res, 200, { success: uRes.ok, client: Array.isArray(uRes.data) ? uRes.data[0] : null });
+  }
+
+  if (action === 'delete_client') {
+    if (!isSuperAdmin) return sendJson(res, 403, { success: false, error: 'Solo Super Admin puede eliminar clientes.' });
+    const clientId = String(body.id || '').trim();
+    await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(clientId)}`, 'DELETE');
+    return sendJson(res, 200, { success: true });
+  }
+
+  if (action === 'create_team_member') {
+    const username = String(body.username || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    const full_name = String(body.full_name || '').trim();
+    const password = String(body.password || '').trim();
+    const role = isSuperAdmin && ['superadmin', 'finance_ops', 'advisor'].includes(body.role) ? body.role : 'advisor';
+    const tier = ['owner', 'finance', 'partner_es', 'sales_co_us'].includes(body.tier) ? body.tier : 'sales_co_us';
+    const region = ['ALL', 'ES', 'CO', 'US'].includes(body.region) ? body.region : 'CO';
+    const renewal_rate = Number(body.renewal_rate != null ? body.renewal_rate : (tier === 'partner_es' ? 1.0 : 0.7));
+    const advisor_code = String(body.advisor_code || `${region}-${username.toUpperCase()}`).trim();
+
+    if (!username || !full_name || password.length < 4) {
+      return sendJson(res, 400, { success: false, error: 'Usuario, nombre completo y contraseña (mín. 4 caracteres) son obligatorios.' });
+    }
+
+    const ins = await sbRequest('/rest/v1/team_members', 'POST', {
+      username,
+      full_name,
+      email: body.email || null,
+      role,
+      tier,
+      region,
+      renewal_rate,
+      advisor_code,
+      pass_hash: hashPassword(password),
+      active: true
+    });
+    if (!ins.ok) {
+      return sendJson(res, 400, { success: false, error: 'No se pudo crear el miembro (verifica si el usuario o código ya existe).' });
+    }
+    return sendJson(res, 200, { success: true, member: Array.isArray(ins.data) ? ins.data[0] : null });
+  }
+
+  return sendJson(res, 400, { success: false, error: 'Acción no reconocida: ' + action });
+};
+
+async function applyReferralBonusToReferrer(referrerClientId, bonusDays) {
+  const rRes = await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(referrerClientId)}&limit=1`);
+  const refClient = Array.isArray(rRes.data) ? rRes.data[0] : null;
+  if (!refClient) return;
+
+  const baseMs = Math.max(Date.now(), new Date(refClient.end_date).getTime() || Date.now());
+  const newEnd = new Date(baseMs + bonusDays * 24 * 60 * 60 * 1000).toISOString();
+  const newPendingDays = Number(refClient.referral_bonus_days_pending || 0) + bonusDays;
+  const noteLine = `\n[${new Date().toLocaleDateString('es-CO')}] 🎁 +${bonusDays} días agregados por referido efectivo (Total bono pendiente RD: ${newPendingDays}d).`;
+
+  await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(referrerClientId)}`, 'PATCH', {
+    end_date: newEnd,
+    referral_bonus_days_pending: newPendingDays,
+    notes: (refClient.notes || '') + noteLine,
+    updated_at: new Date().toISOString()
+  });
+}

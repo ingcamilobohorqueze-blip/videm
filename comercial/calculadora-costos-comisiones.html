@@ -253,10 +253,11 @@
         </div>
       </div>
 
-      <div style="display: flex; gap: 12px; align-items: center;">
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
         <div class="controls-strip">
-          <button id="btnES" class="toggle-btn active" onclick="setRegion('ES')">🇪🇸 España (EUR €)</button>
-          <button id="btnCO" class="toggle-btn" onclick="setRegion('CO')">🇨🇴 Colombia (COP $)</button>
+          <button id="btnES" class="toggle-btn active" onclick="setRegion('ES')">🇪🇸 España · Socio (EUR €)</button>
+          <button id="btnCO" class="toggle-btn" onclick="setRegion('CO')">🇨🇴 Colombia · Asesor (COP $)</button>
+          <button id="btnUS" class="toggle-btn" onclick="setRegion('US')">🇺🇸 USA · Asesor (USD $)</button>
         </div>
         <a href="simulador-socio.html" target="_blank" class="partner-link-btn" title="Abrir versión limpia para el socio/cuñado">
           <span>🤝 Enlace Socio Comercial ↗</span>
@@ -273,21 +274,21 @@
       </div>
 
       <div class="kpi-card green">
-        <div class="kpi-label">Comisión Socio (Mes 1)</div>
+        <div class="kpi-label" id="kpiCommTitle">Comisión Neta Socio (Mes 1)</div>
         <div class="kpi-value" id="kpiCommission">0,00 €</div>
-        <div class="kpi-sub">55% del margen declarado</div>
+        <div class="kpi-sub" id="kpiCommSub">Descontando 50% pauta compartida</div>
       </div>
 
       <div class="kpi-card gold">
-        <div class="kpi-label">Utilidad Real LevannaDC (Mes 1)</div>
+        <div class="kpi-label">Utilidad Real Levanna (Mes 1)</div>
         <div class="kpi-value" id="kpiLevannaProfit">0,00 €</div>
-        <div class="kpi-sub">Utilidad Operativa + Reserva Técnica</div>
+        <div class="kpi-sub">Utilidad Operativa + Fondo Backend</div>
       </div>
 
       <div class="kpi-card purple">
-        <div class="kpi-label">Costos Fijos + Publicidad</div>
+        <div class="kpi-label">Overhead Levanna (Fijos + 50% Pauta)</div>
         <div class="kpi-value" id="kpiTotalOverhead">0,00 €</div>
-        <div class="kpi-sub" id="kpiOverheadSub">Infraestructura + Marketing CAC</div>
+        <div class="kpi-sub" id="kpiOverheadSub">Infraestructura + mitad de publicidad</div>
       </div>
     </section>
 
@@ -335,7 +336,7 @@
 
         <!-- MARKETING & ADVERTISING -->
         <div class="panel">
-          <h2 class="panel-title">📢 Presupuesto Publicitario (CAC)</h2>
+          <h2 class="panel-title">📢 Publicidad Compartida (50% / 50%)</h2>
 
           <div class="input-group">
             <div class="input-header">
@@ -353,9 +354,17 @@
             <input type="range" id="sliderFlyers" class="slider" min="0" max="150" value="25" oninput="calculate()">
           </div>
 
-          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">
-            YouTube Channel: <strong>$0 / mes</strong> (alojamiento gratuito).<br>
-            App VIP PWA (`videm.tv/app`): <strong>$0 extra</strong> (incluida en hosting Vercel).
+          <div class="input-group" style="margin-bottom: 10px;">
+            <div class="input-header">
+              <span>Aporte Publicidad Asesor / Socio:</span>
+              <strong id="labelAdSplit" style="color: var(--green);">50%</strong>
+            </div>
+            <input type="range" id="sliderAdSplit" class="slider" min="0" max="100" step="10" value="50" oninput="calculate()">
+          </div>
+
+          <div id="adSplitSummary" style="font-size: 11.5px; color: var(--text-muted); line-height: 1.5; background: rgba(0,240,255,0.05); border: 1px solid rgba(0,240,255,0.15); border-radius: 8px; padding: 10px;">
+            Pauta conciliada: <strong>50% Levanna / 50% Comercial</strong>.<br>
+            Renovaciones: <strong id="labelRenewalRule" style="color: var(--green);">100% comisión (Socio ES)</strong>
           </div>
         </div>
       </div>
@@ -371,11 +380,11 @@
               <tr>
                 <th>Plan</th>
                 <th>PVP</th>
-                <th>Costo Proveedor</th>
-                <th style="color: var(--cyan);">Respaldo Técnico & Redundancia</th>
+                <th>Costo RD</th>
+                <th style="color: var(--cyan);">Backend (n8n, Web, Bot, Supabase, CRM)</th>
                 <th>Pasarela</th>
-                <th style="color: var(--green);">Comisión Socio</th>
-                <th style="color: var(--gold);">Total Levanna</th>
+                <th style="color: var(--green);" id="colCommHeader">Comisión Nueva / Renov.</th>
+                <th style="color: var(--gold);">Total Levanna (c/ Backend)</th>
               </tr>
             </thead>
             <tbody id="unitTableBody">
@@ -388,7 +397,7 @@
         <div class="panel">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
             <h2 class="panel-title" style="margin-bottom: 0;">📈 Proyección Acumulada de Ingresos (Mes 1 al 12)</h2>
-            <span style="font-size: 11px; color: var(--text-muted);">Efecto Bola de Nieve</span>
+            <span style="font-size: 11px; color: var(--text-muted);" id="timelineRuleBadge">Efecto Bola de Nieve • Renov. 100%</span>
           </div>
 
           <table class="timeline-table">
@@ -398,8 +407,8 @@
                 <th>Clientes Activos</th>
                 <th>Ventas Nuevas</th>
                 <th>Renovaciones</th>
-                <th style="color: var(--green);">Comisión Socio</th>
-                <th style="color: var(--cyan);">Utilidad LevannaDC</th>
+                <th style="color: var(--green);" id="colTimelineComm">Comisión Neta Comercial</th>
+                <th style="color: var(--cyan);">Utilidad Bruta Levanna</th>
                 <th style="color: var(--gold);">Neto Banco Levanna</th>
               </tr>
             </thead>
@@ -418,25 +427,36 @@
   <script>
     const DATA = {
       ES: {
+        roleLabel: 'Socio España (Cuñado)',
         currency: '€',
+        renewalRate: 1.00, // 100% en renovaciones (cartera España es 100% del cuñado)
         fixedOverhead: 132.0, // Contador, n8n, Vercel, etc.
-        metaStep: 1,
-        flyerStep: 1,
         plans: [
-          { name: '1 Mes Flex', pvp: 9.99, rawCost: 4.00, cushion: 1.50, gateway: 0.50, comm: 2.40 },
-          { name: '6 Meses VIP', pvp: 49.99, rawCost: 16.00, cushion: 6.00, gateway: 2.00, comm: 14.50 },
-          { name: '12 Meses Anual', pvp: 89.99, rawCost: 32.00, cushion: 10.00, gateway: 3.50, comm: 25.00 }
+          { name: '1 Mes Flex', pvp: 9.99, rawCost: 4.00, backend: 1.50, gateway: 0.50, comm: 2.40 },
+          { name: '6 Meses VIP', pvp: 49.99, rawCost: 16.00, backend: 6.00, gateway: 2.00, comm: 14.50 },
+          { name: '12 Meses Anual', pvp: 89.99, rawCost: 32.00, backend: 10.00, gateway: 3.50, comm: 25.00 }
         ]
       },
       CO: {
+        roleLabel: 'Fuerza de Ventas CO',
         currency: '$',
+        renewalRate: 0.70, // 70% en renovaciones (30% esfuerzo corporativo de retención)
         fixedOverhead: 610000,
-        metaStep: 50000,
-        flyerStep: 20000,
         plans: [
-          { name: '1 Mes Flex', pvp: 55000, rawCost: 18500, cushion: 6500, gateway: 2500, comm: 14000 },
-          { name: '6 Meses VIP', pvp: 240000, rawCost: 74000, cushion: 26000, gateway: 9000, comm: 65000 },
-          { name: '12 Meses Anual', pvp: 440000, rawCost: 148000, cushion: 42000, gateway: 16000, comm: 115000 }
+          { name: '1 Mes Flex', pvp: 55000, rawCost: 18500, backend: 6500, gateway: 2500, comm: 10000 },
+          { name: '6 Meses VIP', pvp: 240000, rawCost: 74000, backend: 26000, gateway: 9000, comm: 45000 },
+          { name: '12 Meses Anual', pvp: 440000, rawCost: 148000, backend: 42000, gateway: 16000, comm: 80000 }
+        ]
+      },
+      US: {
+        roleLabel: 'Fuerza de Ventas USA',
+        currency: 'USD $',
+        renewalRate: 0.70, // 70% en renovaciones (30% esfuerzo corporativo de retención)
+        fixedOverhead: 145.0, // Equivalente en USD
+        plans: [
+          { name: '1 Mes Flex', pvp: 14.99, rawCost: 4.50, backend: 2.00, gateway: 0.75, comm: 2.75 },
+          { name: '6 Meses VIP', pvp: 69.99, rawCost: 18.00, backend: 8.00, gateway: 2.35, comm: 14.00 },
+          { name: '12 Meses Anual', pvp: 119.99, rawCost: 36.00, backend: 14.00, gateway: 3.80, comm: 22.00 }
         ]
       }
     };
@@ -447,22 +467,20 @@
       currentRegion = reg;
       document.getElementById('btnES').classList.toggle('active', reg === 'ES');
       document.getElementById('btnCO').classList.toggle('active', reg === 'CO');
-      
-      // Update marketing sliders range
+      document.getElementById('btnUS').classList.toggle('active', reg === 'US');
+
+      const metaSlider = document.getElementById('sliderMetaAds');
+      const flyerSlider = document.getElementById('sliderFlyers');
+
       if (reg === 'CO') {
-        document.getElementById('sliderMetaAds').max = 1000000;
-        document.getElementById('sliderMetaAds').value = 250000;
-        document.getElementById('sliderMetaAds').step = 25000;
-        document.getElementById('sliderFlyers').max = 400000;
-        document.getElementById('sliderFlyers').value = 100000;
-        document.getElementById('sliderFlyers').step = 10000;
+        metaSlider.max = 1000000; metaSlider.value = 250000; metaSlider.step = 25000;
+        flyerSlider.max = 400000; flyerSlider.value = 100000; flyerSlider.step = 10000;
+      } else if (reg === 'US') {
+        metaSlider.max = 400; metaSlider.value = 80; metaSlider.step = 10;
+        flyerSlider.max = 200; flyerSlider.value = 30; flyerSlider.step = 5;
       } else {
-        document.getElementById('sliderMetaAds').max = 300;
-        document.getElementById('sliderMetaAds').value = 60;
-        document.getElementById('sliderMetaAds').step = 5;
-        document.getElementById('sliderFlyers').max = 150;
-        document.getElementById('sliderFlyers').value = 25;
-        document.getElementById('sliderFlyers').step = 5;
+        metaSlider.max = 300; metaSlider.value = 60; metaSlider.step = 5;
+        flyerSlider.max = 150; flyerSlider.value = 25; flyerSlider.step = 5;
       }
       calculate();
     }
@@ -470,6 +488,8 @@
     function formatMoney(amount, reg) {
       if (reg === 'ES') {
         return amount.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+      } else if (reg === 'US') {
+        return '$' + amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' USD';
       } else {
         return '$ ' + Math.round(amount).toLocaleString('es-CO');
       }
@@ -483,6 +503,12 @@
       const retention = parseInt(document.getElementById('sliderRetention').value) / 100;
       const metaAds = parseFloat(document.getElementById('sliderMetaAds').value);
       const flyers = parseFloat(document.getElementById('sliderFlyers').value);
+      const partnerAdSharePct = parseInt(document.getElementById('sliderAdSplit').value) / 100;
+      const levannaAdSharePct = 1 - partnerAdSharePct;
+
+      const totalAds = metaAds + flyers;
+      const partnerAdCost = totalAds * partnerAdSharePct;
+      const levannaAdCost = totalAds * levannaAdSharePct;
 
       document.getElementById('labelQty1').textContent = q1 + ' clientes';
       document.getElementById('labelQty6').textContent = q6 + ' clientes';
@@ -490,10 +516,18 @@
       document.getElementById('labelRetention').textContent = Math.round(retention * 100) + '%';
       document.getElementById('labelMetaAds').textContent = formatMoney(metaAds, currentRegion) + ' / mes';
       document.getElementById('labelFlyers').textContent = formatMoney(flyers, currentRegion) + ' / mes';
+      document.getElementById('labelAdSplit').textContent = Math.round(partnerAdSharePct * 100) + '%';
+
+      const renPctLabel = Math.round(reg.renewalRate * 100) + '%';
+      document.getElementById('labelRenewalRule').textContent = `${renPctLabel} comisión (${reg.roleLabel})`;
+      document.getElementById('timelineRuleBadge').textContent = `Bola de Nieve • Renov. ${renPctLabel} • Pauta ${Math.round(levannaAdSharePct*100)}/${Math.round(partnerAdSharePct*100)}`;
+      document.getElementById('kpiCommTitle').textContent = `Comisión Neta · ${reg.roleLabel}`;
+      document.getElementById('kpiCommSub').textContent = `Bruta menos ${formatMoney(partnerAdCost, currentRegion)} (${Math.round(partnerAdSharePct*100)}% pauta)`;
+      document.getElementById('kpiOverheadSub').textContent = `Fijos (${formatMoney(reg.fixedOverhead, currentRegion)}) + Pauta Levanna (${formatMoney(levannaAdCost, currentRegion)})`;
 
       const quantities = [q1, q6, q12];
       let month1Gross = 0;
-      let month1Comm = 0;
+      let month1CommGross = 0;
       let month1Levanna = 0;
 
       const unitTbody = document.getElementById('unitTableBody');
@@ -501,12 +535,13 @@
 
       reg.plans.forEach((plan, i) => {
         const qty = quantities[i];
-        const declaredCost = plan.rawCost + plan.cushion + plan.gateway;
+        const declaredCost = plan.rawCost + plan.backend + plan.gateway;
         const visibleLevanna = (plan.pvp - declaredCost) - plan.comm;
-        const realLevanna = visibleLevanna + plan.cushion;
+        const realLevanna = visibleLevanna + plan.backend;
+        const renewComm = plan.comm * reg.renewalRate;
 
         month1Gross += plan.pvp * qty;
-        month1Comm += plan.comm * qty;
+        month1CommGross += plan.comm * qty;
         month1Levanna += realLevanna * qty;
 
         const tr = document.createElement('tr');
@@ -514,21 +549,25 @@
           <td><strong>${plan.name}</strong></td>
           <td>${formatMoney(plan.pvp, currentRegion)}</td>
           <td>${formatMoney(plan.rawCost, currentRegion)}</td>
-          <td style="color: var(--gold); font-weight:700;">+${formatMoney(plan.cushion, currentRegion)}</td>
+          <td style="color: var(--cyan); font-weight:700;">+${formatMoney(plan.backend, currentRegion)}</td>
           <td>${formatMoney(plan.gateway, currentRegion)}</td>
-          <td style="color: var(--green); font-weight:700;">${formatMoney(plan.comm, currentRegion)}</td>
-          <td style="color: var(--cyan); font-weight:700;">${formatMoney(realLevanna, currentRegion)} (${Math.round(realLevanna/plan.pvp*100)}%)</td>
+          <td style="color: var(--green); font-weight:700;">
+            ${formatMoney(plan.comm, currentRegion)}
+            <div style="font-size:10.5px; color:var(--text-muted); font-weight:500;">Renov (${renPctLabel}): ${formatMoney(renewComm, currentRegion)}</div>
+          </td>
+          <td style="color: var(--gold); font-weight:700;">${formatMoney(realLevanna, currentRegion)} (${Math.round(realLevanna/plan.pvp*100)}%)</td>
         `;
         unitTbody.appendChild(tr);
       });
 
-      const totalOverhead = reg.fixedOverhead + metaAds + flyers;
+      const month1CommNet = month1CommGross - partnerAdCost;
+      const totalLevannaOverhead = reg.fixedOverhead + levannaAdCost;
 
       document.getElementById('kpiGross').textContent = formatMoney(month1Gross, currentRegion);
       document.getElementById('kpiVolume').textContent = (q1 + q6 + q12) + ' planes nuevos';
-      document.getElementById('kpiCommission').textContent = formatMoney(month1Comm, currentRegion);
+      document.getElementById('kpiCommission').textContent = formatMoney(month1CommNet, currentRegion);
       document.getElementById('kpiLevannaProfit').textContent = formatMoney(month1Levanna, currentRegion);
-      document.getElementById('kpiTotalOverhead').textContent = formatMoney(totalOverhead, currentRegion);
+      document.getElementById('kpiTotalOverhead').textContent = formatMoney(totalLevannaOverhead, currentRegion);
 
       // Multi-month simulation
       const timelineTbody = document.getElementById('timelineTableBody');
@@ -549,31 +588,42 @@
         const renewingM1 = m1Pool * retention;
         m1Pool = renewingM1 + q1;
 
-        // 1-month plan renewal money
-        const m1RenewComm = renewingM1 * reg.plans[0].comm;
-        const m1RenewLevanna = renewingM1 * (reg.plans[0].cushion + ((reg.plans[0].pvp - (reg.plans[0].rawCost + reg.plans[0].cushion + reg.plans[0].gateway)) - reg.plans[0].comm));
+        const p1 = reg.plans[0];
+        const p6 = reg.plans[1];
 
-        // 6-month renewals start month 7
+        // En renovaciones, el asesor cobra renewalRate (70% CO/US, 100% ES) y la diferencia (30%) queda en Levanna
+        const p1RenewComm = p1.comm * reg.renewalRate;
+        const p1RenewLevannaUnit = (p1.pvp - p1.rawCost - p1.gateway) - p1RenewComm;
+        const m1RenewComm = renewingM1 * p1RenewComm;
+        const m1RenewLevanna = renewingM1 * p1RenewLevannaUnit;
+        const m1RenewRevenue = renewingM1 * p1.pvp;
+
         let m6RenewComm = 0;
         let m6RenewLevanna = 0;
+        let m6RenewRevenue = 0;
         if (m >= 7) {
           const renewingM6 = q6 * retention;
-          m6RenewComm = renewingM6 * reg.plans[1].comm;
-          m6RenewLevanna = renewingM6 * (reg.plans[1].cushion + ((reg.plans[1].pvp - (reg.plans[1].rawCost + reg.plans[1].cushion + reg.plans[1].gateway)) - reg.plans[1].comm));
+          const p6RenewComm = p6.comm * reg.renewalRate;
+          const p6RenewLevannaUnit = (p6.pvp - p6.rawCost - p6.gateway) - p6RenewComm;
+          m6RenewComm = renewingM6 * p6RenewComm;
+          m6RenewLevanna = renewingM6 * p6RenewLevannaUnit;
+          m6RenewRevenue = renewingM6 * p6.pvp;
         }
 
+        const totalRenewRevenue = m1RenewRevenue + m6RenewRevenue;
         const totalRenewComm = m1RenewComm + m6RenewComm;
         const totalRenewLevanna = m1RenewLevanna + m6RenewLevanna;
 
-        const totalComm = month1Comm + totalRenewComm;
+        const totalCommNet = (month1CommGross + totalRenewComm) - partnerAdCost;
         const totalLevannaGross = month1Levanna + totalRenewLevanna;
-        const netBankLevanna = totalLevannaGross - totalOverhead;
+        const netBankLevanna = totalLevannaGross - totalLevannaOverhead;
         const activeClients = Math.round(m1Pool + (q6 * Math.min(m, 6)) + (q12 * m));
 
         monthlySim[m] = {
           activeClients,
           newSales: month1Gross,
-          totalComm,
+          renewRevenue: totalRenewRevenue,
+          totalCommNet,
           totalLevannaGross,
           netBankLevanna
         };
@@ -587,8 +637,8 @@
           <td><strong>${p.label}</strong></td>
           <td><span style="color:var(--cyan); font-weight:700;">${s.activeClients}</span></td>
           <td>${formatMoney(s.newSales, currentRegion)}</td>
-          <td style="color:${p.month > 1 ? 'var(--cyan)' : 'var(--text-muted)'};">${p.month > 1 ? formatMoney((s.activeClients - (q1+q6+q12)) * (currentRegion==='ES'?8.33:40000), currentRegion) : '-'}</td>
-          <td style="color:var(--green); font-weight:700;">${formatMoney(s.totalComm, currentRegion)}</td>
+          <td style="color:${s.renewRevenue > 0 ? 'var(--cyan)' : 'var(--text-muted)'};">${s.renewRevenue > 0 ? formatMoney(s.renewRevenue, currentRegion) : '-'}</td>
+          <td style="color:var(--green); font-weight:700;">${formatMoney(s.totalCommNet, currentRegion)}</td>
           <td style="color:var(--cyan); font-weight:700;">${formatMoney(s.totalLevannaGross, currentRegion)}</td>
           <td style="color:${s.netBankLevanna >= 0 ? 'var(--gold)' : 'var(--text-muted)'}; font-weight:800;">${formatMoney(s.netBankLevanna, currentRegion)}</td>
         `;

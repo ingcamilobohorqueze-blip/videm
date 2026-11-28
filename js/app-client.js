@@ -266,7 +266,7 @@ function handleClientLogout() {
 // Smart TV Link Flow
 async function handleLinkTvDevice() {
   const codeInput = document.getElementById('tvCodeInput');
-  const code = (codeInput?.value || '').trim();
+  const code = (codeInput?.value || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
   const feedback = document.getElementById('tvLinkFeedback');
   const btn = document.getElementById('btnLinkTvSubmit');
 

@@ -206,7 +206,8 @@ module.exports = async (req, res) => {
 
   try {
     const { code, authKey, isDemo, region, phone } = req.body || {};
-    if (!code || !authKey) {
+    const normalizedCode = String(code || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    if (!normalizedCode || !authKey) {
       res.status(400).json({ success: false, error: 'Faltan parámetros: code y authKey son requeridos' });
       return;
     }
@@ -221,7 +222,7 @@ module.exports = async (req, res) => {
     const postData = JSON.stringify({ authKey });
 
     const linkResult = await new Promise((resolve, reject) => {
-      const linkReq = https.request(`https://link.stremio.com/api/write?code=${encodeURIComponent(code)}`, {
+      const linkReq = https.request(`https://link.stremio.com/api/write?code=${encodeURIComponent(normalizedCode)}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -248,7 +249,7 @@ module.exports = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      code,
+      code: normalizedCode,
       demoCleanup,
       message: 'Televisor enlazado con éxito a la cuenta VIDEM'
     });

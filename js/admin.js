@@ -16,6 +16,8 @@ let crmReferrals = [];
 let crmExpenses = [];
 let crmTeam = [];
 let rdBonusReserveEur = 0;
+let rdBonusReserveByCurrency = { COP: 0, EUR: 0, USD: 0 };
+let rdBonusDaysByCurrency = { COP: 0, EUR: 0, USD: 0 };
 let totalBonusDaysPending = 0;
 let dbReady = true;
 let currentFilter = 'all';
@@ -233,6 +235,8 @@ async function refreshBootstrapData(notify = false) {
     crmReferrals = Array.isArray(data.referrals) ? data.referrals : [];
     crmExpenses = Array.isArray(data.expenses) ? data.expenses : [];
     rdBonusReserveEur = Number(data.rdBonusReserveEur || 0);
+    rdBonusReserveByCurrency = data.rdBonusReserveByCurrency || { COP: 0, EUR: 0, USD: 0 };
+    rdBonusDaysByCurrency = data.rdBonusDaysByCurrency || { COP: 0, EUR: 0, USD: 0 };
     totalBonusDaysPending = Number(data.totalBonusDaysPending || 0);
 
     if (currentUser?.role === 'advisor') {
@@ -267,13 +271,28 @@ function formatCurrency(amount, currency) {
 }
 
 function renderFinanceDashboard() {
-  // 1. Banner Reserva RD No Tocar
+  // 1. Banner Reserva RD No Tocar (Multi-Moneda: COP, EUR, USD)
   const resEurEl = document.getElementById('kpiRdReserveEur');
   const resDaysEl = document.getElementById('kpiRdReserveDays');
+  const resBreakEl = document.getElementById('kpiRdReserveBreakdown');
+  const rCop = Number(rdBonusReserveByCurrency.COP || 0);
+  const rEur = Number(rdBonusReserveByCurrency.EUR || 0);
+  const rUsd = Number(rdBonusReserveByCurrency.USD || 0);
+  const dCop = Number(rdBonusDaysByCurrency.COP || 0);
+  const dEur = Number(rdBonusDaysByCurrency.EUR || 0);
+  const dUsd = Number(rdBonusDaysByCurrency.USD || 0);
+
   if (resEurEl) resEurEl.textContent = formatCurrency(rdBonusReserveEur, 'EUR');
   if (resDaysEl) resDaysEl.textContent = `${totalBonusDaysPending} días bono pendientes de recarga RD`;
+  if (resBreakEl) {
+    resBreakEl.innerHTML = `
+      <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35); color:#34D399; padding:4px 10px; border-radius:8px;">🇨🇴 COP: ${formatCurrency(rCop, 'COP')} (${dCop}d)</span>
+      <span style="background:rgba(0,240,255,0.12); border:1px solid rgba(0,240,255,0.35); color:#00F0FF; padding:4px 10px; border-radius:8px;">🇪🇺 EUR: ${formatCurrency(rEur, 'EUR')} (${dEur}d)</span>
+      <span style="background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); color:#38BDF8; padding:4px 10px; border-radius:8px;">🇺🇸 USD: ${formatCurrency(rUsd, 'USD')} (${dUsd}d)</span>
+    `;
+  }
 
-  // 2. Totales por Empresa y Moneda
+  // 2. Totales por Empresa y Moneda (Cada bolsillo descuenta su propia Reserva RD)
   let sasIn = 0, sasOut = 0, sasCommPend = 0;
   let eurIn = 0, eurOut = 0, eurCommPend = 0;
   let usdIn = 0, usdOut = 0, usdCommPend = 0;
@@ -297,16 +316,20 @@ function renderFinanceDashboard() {
   const pendingPayments = crmPayments.filter(p => p.status === 'pending');
 
   const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
-  setTxt('kpiSasNet', formatCurrency(sasIn - sasOut, 'COP'));
-  setTxt('kpiSasDetail', `Ingresos: ${formatCurrency(sasIn, 'COP')} • Egresos: ${formatCurrency(sasOut, 'COP')} • Comis. Pend.: ${formatCurrency(sasCommPend, 'COP')}`);
+  const sasBank = sasIn - sasOut;
+  const sasFree = sasBank - rCop;
+  setTxt('kpiSasNet', formatCurrency(sasFree, 'COP'));
+  setTxt('kpiSasDetail', `Banco: ${formatCurrency(sasBank, 'COP')} • Reserva RD: -${formatCurrency(rCop, 'COP')} • Comis. Pend.: ${formatCurrency(sasCommPend, 'COP')}`);
 
   const eurBank = eurIn - eurOut;
-  const eurFree = eurBank - rdBonusReserveEur;
+  const eurFree = eurBank - rEur;
   setTxt('kpiLlcEurNet', formatCurrency(eurFree, 'EUR'));
-  setTxt('kpiLlcEurDetail', `Banco: ${formatCurrency(eurBank, 'EUR')} • Reserva RD: -${formatCurrency(rdBonusReserveEur, 'EUR')} • Comis. Pend.: ${formatCurrency(eurCommPend, 'EUR')}`);
+  setTxt('kpiLlcEurDetail', `Banco: ${formatCurrency(eurBank, 'EUR')} • Reserva RD: -${formatCurrency(rEur, 'EUR')} • Comis. Pend.: ${formatCurrency(eurCommPend, 'EUR')}`);
 
-  setTxt('kpiLlcUsdNet', formatCurrency(usdIn - usdOut, 'USD'));
-  setTxt('kpiLlcUsdDetail', `Ingresos: ${formatCurrency(usdIn, 'USD')} • Egresos: ${formatCurrency(usdOut, 'USD')} • Comis. Pend.: ${formatCurrency(usdCommPend, 'USD')}`);
+  const usdBank = usdIn - usdOut;
+  const usdFree = usdBank - rUsd;
+  setTxt('kpiLlcUsdNet', formatCurrency(usdFree, 'USD'));
+  setTxt('kpiLlcUsdDetail', `Banco: ${formatCurrency(usdBank, 'USD')} • Reserva RD: -${formatCurrency(rUsd, 'USD')} • Comis. Pend.: ${formatCurrency(usdCommPend, 'USD')}`);
 
   setTxt('kpiPendingApprovals', pendingPayments.length);
 
@@ -541,13 +564,19 @@ async function createTeamMember() {
 // 6. REFERIDOS & EGRESOS / PROVEEDORES
 // =========================================================================
 
-function computeOptimalRdEurClient(days) {
+function computeOptimalRdByCurrency(days, currency = 'EUR') {
+  const rates = {
+    EUR: { d180: 16, d90: 9, d30: 4 },
+    COP: { d180: 74000, d90: 42000, d30: 18500 },
+    USD: { d180: 18, d90: 10.15, d30: 4.50 }
+  };
   let d = Math.max(0, Number(days) || 0);
-  let eur = 0;
-  while (d >= 180) { eur += 16; d -= 180; }
-  while (d >= 90)  { eur += 9;  d -= 90;  }
-  while (d > 0)    { eur += 4;  d -= 30;  }
-  return eur;
+  const r = rates[currency] || rates.EUR;
+  let total = 0;
+  while (d >= 180) { total += r.d180; d -= 180; }
+  while (d >= 90)  { total += r.d90;  d -= 90;  }
+  while (d > 0)    { total += r.d30;  d -= 30;  }
+  return Number(total.toFixed(2));
 }
 
 function renderReferralsAndExpenses() {
@@ -559,17 +588,20 @@ function renderReferralsAndExpenses() {
     } else {
       refEl.innerHTML = withBonuses.map(c => {
         const d = Number(c.referral_bonus_days_pending);
-        const optEur = computeOptimalRdEurClient(d);
+        const curr = ['COP', 'EUR', 'USD'].includes(c.currency) ? c.currency : 'EUR';
+        const optLocal = computeOptimalRdByCurrency(d, curr);
+        const optEur = computeOptimalRdByCurrency(d, 'EUR');
+        const eqTxt = curr !== 'EUR' ? ` (≈ ${formatCurrency(optEur, 'EUR')})` : '';
         return `
           <div class="approval-card">
             <div>
               <div style="font-weight:700; color:#FFF;">${escapeHtml(c.name)} <code style="color:#00F0FF;">${escapeHtml(c.rd_username_suggested || '')}</code></div>
               <div style="font-size:0.8rem; color:#CBD5E1; margin-top:3px;">
-                Acumulado: <strong style="color:#FBBF24;">+${d} días</strong> • Reserva óptima RD: <strong>${optEur.toFixed(2)} €</strong>
+                Acumulado: <strong style="color:#FBBF24;">+${d} días</strong> • Reserva óptima: <strong>${formatCurrency(optLocal, curr)}</strong>${eqTxt}
               </div>
               <div style="font-size:0.75rem; color:var(--text-muted);">Vencimiento CRM actualizado: ${new Date(c.end_date).toLocaleDateString('es-CO')}</div>
             </div>
-            <button class="btn btn-success btn-sm" onclick="markReferralRdProvisioned('${c.id}', '${escapeHtml(c.name)}', ${optEur})">
+            <button class="btn btn-success btn-sm" onclick="markReferralRdProvisioned('${c.id}', '${escapeHtml(c.name)}', ${optLocal}, '${curr}')">
               ✅ Marcar RD Recargado
             </button>
           </div>
@@ -597,19 +629,20 @@ function renderReferralsAndExpenses() {
   }
 }
 
-async function markReferralRdProvisioned(clientId, clientName, suggestedEur) {
-  const eurStr = prompt(`¿Cuánto pagaste exactamente en EUR en Real-Debrid por el bloque de ${clientName}? (Sugerido óptimo: ${suggestedEur} €)`, String(suggestedEur));
-  if (eurStr === null) return;
-  const realCostEur = parseFloat(eurStr) || 0;
+async function markReferralRdProvisioned(clientId, clientName, suggestedAmt, currency = 'EUR') {
+  const amtStr = prompt(`¿Cuánto pagaste exactamente en ${currency} por el bloque Real-Debrid de ${clientName}? (Sugerido óptimo: ${formatCurrency(suggestedAmt, currency)})`, String(suggestedAmt));
+  if (amtStr === null) return;
+  const realCost = parseFloat(amtStr.replace(/[^0-9.]/g, '')) || 0;
   try {
     const res = await apiCall({
       action: 'provision_referral_rd',
       referrer_client_id: clientId,
-      real_cost_eur: realCostEur,
+      real_cost: realCost,
+      currency,
       note: `Recarga RD bonos referidos - ${clientName}`
     });
     if (!res.success) throw new Error(res.error);
-    showToast(`✅ Bloque RD registrado (${realCostEur} €) y reserva liberada.`);
+    showToast(`✅ Bloque RD registrado (${formatCurrency(realCost, currency)}) y reserva liberada.`);
     await refreshBootstrapData(false);
   } catch (err) {
     showToast('⚠️ ' + err.message);

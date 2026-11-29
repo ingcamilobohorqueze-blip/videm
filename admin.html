@@ -159,20 +159,25 @@
            TAB 1: BANDEJA FINANZAS & APROBACIONES (Natalia & Super Admin)
            ======================================================================= -->
       <section id="tab-finance" class="tab-panel">
-        <!-- Banner Alerta Dinero Comprometido Bonos RD ("No Tocar") -->
+        <!-- Banner Alerta Dinero Comprometido Bonos RD ("No Tocar") Multi-Moneda -->
         <div class="reserve-alert-banner">
-          <div>
+          <div style="flex:1; min-width:220px;">
             <div
               style="font-size:0.75rem; font-weight:800; color:#FBBF24; letter-spacing:0.06em; text-transform:uppercase;">
               🔒 Saldo Comprometido para Bonos de Referidos (Real-Debrid) — NO TOCAR
             </div>
-            <div style="font-size:0.86rem; color:#E2E8F0; margin-top:4px;">
-              Calculado con tarifa óptima de bloque RD (30d = 4 € • 90d = 9 € • 180d = 16 €). Se libera automáticamente
-              al recargar el bloque del cliente.
+            <div style="font-size:0.84rem; color:#E2E8F0; margin-top:4px;">
+              Reserva óptima por moneda (30d / 90d / 180d). Se descuenta automáticamente de cada bolsillo y se libera al recargar el bloque RD.
+            </div>
+            <div id="kpiRdReserveBreakdown" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; font-size:0.8rem; font-weight:700;">
+              <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35); color:#34D399; padding:4px 10px; border-radius:8px;">🇨🇴 COP: $0 (0d)</span>
+              <span style="background:rgba(0,240,255,0.12); border:1px solid rgba(0,240,255,0.35); color:#00F0FF; padding:4px 10px; border-radius:8px;">🇪🇺 EUR: 0,00 € (0d)</span>
+              <span style="background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); color:#38BDF8; padding:4px 10px; border-radius:8px;">🇺🇸 USD: $0.00 (0d)</span>
             </div>
           </div>
           <div style="text-align:right;">
-            <div style="font-family:var(--font-mono); font-size:1.65rem; font-weight:800; color:#FBBF24;"
+            <div style="font-size:0.7rem; color:#CBD5E1; text-transform:uppercase; letter-spacing:0.05em;">Equivalente Total RD</div>
+            <div style="font-family:var(--font-mono); font-size:1.55rem; font-weight:800; color:#FBBF24;"
               id="kpiRdReserveEur">0,00 €</div>
             <div style="font-size:0.75rem; color:#CBD5E1;" id="kpiRdReserveDays">0 días bono acumulados</div>
           </div>
@@ -1120,7 +1125,7 @@
   <div id="toastNotification" class="toast-notification"></div>
 
   <!-- Scripts -->
-  <script src="js/admin.js?v=4.2"></script>
+  <script src="js/admin.js?v=4.3"></script>
 </body>
 
 </html>

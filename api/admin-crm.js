@@ -111,16 +111,23 @@ function sbRequest(path, method = 'GET', body = null, extraHeaders = {}) {
   });
 }
 
-// Calcula el costo mínimo real en Real-Debrid (EUR) para cubrir N días acumulados de bono por referido
-// RD tarifas: 180d = 16€, 90d = 9€, 30d = 4€
-function computeOptimalRdReserveEur(daysPending) {
+// Calcula el costo mínimo real en Real-Debrid para cubrir N días acumulados de bono por referido
+// Tarifas base RD: 180d = 16€, 90d = 9€, 30d = 4€ (equivalentes oficiales VIDEM en COP y USD)
+const RD_RATES = {
+  EUR: { d180: 16, d90: 9, d30: 4 },
+  COP: { d180: 74000, d90: 42000, d30: 18500 },
+  USD: { d180: 18, d90: 10.15, d30: 4.50 }
+};
+
+function computeOptimalRdReserve(daysPending, currency = 'EUR') {
   let d = Math.max(0, Number(daysPending) || 0);
   if (d === 0) return 0;
-  let eur = 0;
-  while (d >= 180) { eur += 16; d -= 180; }
-  while (d >= 90)  { eur += 9;  d -= 90;  }
-  while (d > 0)    { eur += 4;  d -= 30;  }
-  return eur;
+  const r = RD_RATES[currency] || RD_RATES.EUR;
+  let total = 0;
+  while (d >= 180) { total += r.d180; d -= 180; }
+  while (d >= 90)  { total += r.d90;  d -= 90;  }
+  while (d > 0)    { total += r.d30;  d -= 30;  }
+  return Number(total.toFixed(2));
 }
 
 function sanitizeClientForAdvisor(c) {
@@ -294,15 +301,20 @@ module.exports = async (req, res) => {
     const expenses = Array.isArray(expensesRes.data) ? expensesRes.data : [];
     const team = isPrivileged && Array.isArray(teamRes.data) ? teamRes.data : [];
 
-    // Calcular reserva exacta "No Tocar" para bonos RD pendientes (usando escala 4€/9€/16€)
+    // Calcular reserva exacta "No Tocar" para bonos RD pendientes separada por moneda (COP, EUR, USD)
+    const rdBonusReserveByCurrency = { COP: 0, EUR: 0, USD: 0 };
+    const rdBonusDaysByCurrency = { COP: 0, EUR: 0, USD: 0 };
     let rdBonusReserveEur = 0;
     let totalBonusDaysPending = 0;
     if (isPrivileged) {
       rawClients.forEach(c => {
         const pendingDays = Number(c.referral_bonus_days_pending || 0);
         if (pendingDays > 0) {
+          const curr = ['COP', 'EUR', 'USD'].includes(c.currency) ? c.currency : 'EUR';
           totalBonusDaysPending += pendingDays;
-          rdBonusReserveEur += computeOptimalRdReserveEur(pendingDays);
+          rdBonusDaysByCurrency[curr] += pendingDays;
+          rdBonusReserveByCurrency[curr] = Number((rdBonusReserveByCurrency[curr] + computeOptimalRdReserve(pendingDays, curr)).toFixed(2));
+          rdBonusReserveEur = Number((rdBonusReserveEur + computeOptimalRdReserve(pendingDays, 'EUR')).toFixed(2));
         }
       });
     }
@@ -318,6 +330,8 @@ module.exports = async (req, res) => {
       referrals,
       expenses,
       rdBonusReserveEur,
+      rdBonusReserveByCurrency,
+      rdBonusDaysByCurrency,
       totalBonusDaysPending
     });
   }
@@ -725,7 +739,9 @@ module.exports = async (req, res) => {
 
   if (action === 'provision_referral_rd') {
     const referrerClientId = String(body.referrer_client_id || '').trim();
-    const realCostEur = Number(body.real_cost_eur || 0);
+    const realCost = Number(body.real_cost != null ? body.real_cost : (body.real_cost_eur || 0));
+    const currency = ['COP', 'EUR', 'USD'].includes(body.currency) ? body.currency : 'EUR';
+    const entity = currency === 'COP' ? 'levanna_sas' : 'levanna_llc';
     const note = String(body.note || 'Recarga bloque Real-Debrid por bonos de referido').trim();
     const now = new Date().toISOString();
 
@@ -738,13 +754,13 @@ module.exports = async (req, res) => {
       provisioned_at: now
     });
 
-    if (realCostEur > 0) {
+    if (realCost > 0) {
       await sbRequest('/rest/v1/crm_expenses', 'POST', {
-        entity: 'levanna_llc',
-        currency: 'EUR',
+        entity,
+        currency,
         category: 'Real-Debrid',
         provider_name: 'Real-Debrid (Bonos Referidos)',
-        amount: realCostEur,
+        amount: realCost,
         description: note,
         paid_by: currentUser.username,
         paid_at: now

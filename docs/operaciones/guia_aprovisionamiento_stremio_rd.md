@@ -33,12 +33,16 @@ Cada perfil de cliente en **VIDEM** se configura bajo los siguientes parámetros
 * **OpenSubtitles v3 + SubDL / SubSource:** Idioma predeterminado: Español (Neutro/Latinoamérica o Castellano según región).
 * **Regla de oro para evitar desfase de tiempos:**
   1. Indicar al cliente elegir primero los subtítulos **Embedded / Integrados** (aparecen al inicio de la lista en Stremio; vienen dentro del propio MKV y nunca se desincronizan).
-  2. Si no hay embebidos, usar los de **SubDL / OpenSubtitles v3** emparejados al mismo release (`BluRay` vs `WEB-DL`). El addon `VIDEM 4K Cinema v1.6.0` prioriza releases estándar con `filename` intacto para maximizar la sincronización automática.
+  2. Si no hay embebidos, usar los subtítulos en Español integrados directamente por **`VIDEM 4K Cinema v1.7.7`** (motor `/subtitles` con prioridad por `videoHash`). En Android TV / Xiaomi TV Box, recordar moverse con la **flecha derecha** a la columna **Addons** dentro del menú de subtítulos (💬).
 
 ### F. Parámetros del Motor de Reproducción (Audio / Video)
 * **Motor Predeterminado (Android TV / Fire TV):** **`ExoPlayer (EXO)`** obligatorio.
   * *Motivo operativo:* ExoPlayer gestiona la decodificación por hardware nativo de pistas **Dolby Digital (AC3)**, **E-AC3** y **Dolby Atmos/Vision**, evitando los bloqueos y silencios de software que presenta VLC en contenedores MKV de Smart TVs modernos.
-* **Paso de audio (Audio Passthrough):** `Desactivado (Off)` por defecto para altavoces de TV integrados.
+* **Paso de audio (Audio Passthrough):** `Desactivado (Off)` por defecto para altavoces de TV integrados y barras de sonido conectadas por **cable Óptico (TOSLINK)**.
+* **Android TV / Xiaomi TV Box (Ajustes recomendados):**
+  * *Decodificación acelerada por hardware:* `Activado (ON)`.
+  * *Reproducción tunelizada (Tunnelled playback):* `Desactivado (OFF)` (evita congelamientos en chips Amlogic).
+  * *Formato de sonido del sistema (TV Box y salida digital del TV):* **`PCM`** cuando se usan parlantes del TV o barra de sonido por cable Óptico (el óptico no soporta `E-AC3 / DDP 5.1`, solo `PCM` o `AC3`).
 
 ---
 
@@ -47,9 +51,16 @@ Cada perfil de cliente en **VIDEM** se configura bajo los siguientes parámetros
 | Síntoma en Smart TV | Causa Técnica Real | Resolución VIDEM |
 | :--- | :--- | :--- |
 | **No reproduce / pantalla negra en LG webOS** (pero sí funciona en PC) | Archivo MKV con **Dolby Vision sin fallback HDR10**, audio **DTS-HD MA / TrueHD** o Remux >35 GB. LG webOS no soporta DV en MKV ni DTS en la mayoría de modelos recientes. | Seleccionar la opción etiquetada **`• COMPATIBLE`** o **`⚡ Calidad Media / Alta Compatibilidad`** (WEB-DL / BluRay con EAC3/AC3/AAC). |
-| **No guarda memoria y barra de adelantar/atrasar bloqueada en LG** | Stream servido vía proxy (ej. Comet) o contenedor sin tabla `Cues`/`moov` o sin `Accept-Ranges`. | `VIDEM v1.6.0` prioriza enlaces directos Real-Debrid (`torrentio.strem.fun`) arriba. Si ocurre en un título puntual, cambiar a la siguiente opción **`• COMPATIBLE`**. |
-| **Subtítulos desfasados** | Diferencia de framerate (24 fps BluRay vs 25 fps PAL europeo) o subtítulo genérico por IMDb ID. | Elegir subtítulos **Embedded (Integrados)** primero, o usar **SubDL** emparejado al release. |
+| **No guarda memoria y barra de adelantar/atrasar bloqueada en LG** | Stream servido vía proxy (ej. Comet) o contenedor sin tabla `Cues`/`moov` o sin `Accept-Ranges`. | `VIDEM v1.7.7` prioriza enlaces directos Real-Debrid (`torrentio.strem.fun`) arriba. Si ocurre en un título puntual, cambiar a la siguiente opción **`• COMPATIBLE`**. |
+| **Error `Exo falló... HTTP 502` en Android TV / Xiaomi TV Box** | El proxy (ej. Comet) tardó en desbloquear por primera vez un capítulo de un *Season Pack* en Real-Debrid y devolvió un `502` temporal (pero el archivo ya quedó desbloqueado en caché). | **NO cambiar a VLC ni MPV.** Simplemente pulsar **Atrás** y volver a dar **Play** en el mismo episodio: abre en 1 segundo. |
+| **Se escuchan diálogos pero se pierden los efectos de acción (golpes, caídas, música)** | Envío de señal `E-AC3 / DDP 5.1` a parlantes estéreo del TV o a una barra de sonido por **cable Óptico** (que no soporta `E-AC3`), recortando canales L/R, Surround y Subwoofer. | Configurar formato de sonido en la TV Box (y salida digital del TV) en **`PCM`**, dejar *Mejora de diálogos DAC-4* en `Desactivado` y *Paso de audio* en Stremio en `OFF`. |
+| **El TV LG se apaga solo o salta al decodificador de cable (Claro/Movistar/DirecTV)** | Función **`SIMPLINK (HDMI-CEC)`** activa en LG: cuando el decodificador entra en reposo por inactividad apaga el TV; cuando se actualiza/reinicia roba la pantalla por HDMI. Además, si webOS libera RAM, regresa a la última entrada HDMI usada. | En el TV LG: **Ajustes (⚙️) → General → Dispositivos → Configuración de HDMI → desactivar `SIMPLINK (HDMI-CEC)`** (y desactivar *Temporizador de apagado automático tras 4h* en *Hora y temporizador*). |
+| **Subtítulos desfasados o menú aparece en "Desactivado"** | Diferencia de framerate (24 fps vs 25 fps PAL) o el usuario está mirando solo la columna izquierda (*Embebidos*) en Android TV. | En Android TV, pulsar **flecha derecha** hacia la columna **Addons** para ver los subtítulos en Español de `VIDEM v1.7.7`, y fijar *Idioma predeterminado de subtítulos* en **Español**. |
 | **Error de carga simultánea en cuenta Demo** | Uso de la misma cuenta Real-Debrid desde 2 IPs distintas al mismo tiempo (ej. Colombia y España). | Nunca reproducir simultáneamente desde dos ubicaciones con la misma API Key de Real-Debrid. |
+
+> [!TIP]
+> **Guión Concierge para clientes cuando un TV LG se apaga o salta al decodificador de cable:**
+> *"¡Qué bueno que nos avisas! Eso es una función de fábrica de los televisores LG llamada **SIMPLINK (HDMI-CEC)**: cuando tienes un decodificador de cable (Claro/Movistar/DirecTV) conectado por HDMI, si el decodificador entra en reposo o se actualiza en segundo plano, le manda la orden al TV de apagarse o pasarse solo al canal de cable (pasa igual viendo Netflix, YouTube o VIDEM). Se soluciona en 20 segundos desactivando **SIMPLINK** en Ajustes → General → Dispositivos → Configuración de HDMI. Te acompaño a hacerlo y queda resuelto para siempre."*
 
 ---
 

@@ -258,11 +258,44 @@
         </div>
       </div>
 
+      <!-- Referral Program Card: Invita Amigos y Gana 1 Mes GRATIS -->
+      <div class="vip-card" id="referralProgramCard" style="border-color: rgba(245, 158, 11, 0.35); background: linear-gradient(145deg, rgba(16, 20, 32, 0.92), rgba(245, 158, 11, 0.06));">
+        <div class="vip-card-header" style="margin-bottom: 10px;">
+          <div class="vip-card-title" style="color: #FBBF24;">
+            <span>🎁 Invita Amigos y Gana 1 Mes GRATIS</span>
+          </div>
+          <span id="clientBonusDaysBadge" style="font-size: 0.72rem; background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.35); color: #34D399; padding: 3px 9px; border-radius: 999px; font-weight: 700;">
+            +0 días ganados
+          </span>
+        </div>
+
+        <p style="font-size: 0.82rem; color: var(--text-muted); line-height: 1.48; margin-bottom: 14px;">
+          Comparte tu código personal con amigos o familiares. Por cada persona nueva que active su <strong>plan mensual (o superior)</strong>, sumamos <strong>+30 días GRATIS</strong> a tu cuenta (acumulables).
+        </p>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: rgba(6, 8, 13, 0.72); border: 1px dashed rgba(245, 158, 11, 0.5); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px;">
+          <div>
+            <div style="font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);">Tu Código de Referido</div>
+            <div id="clientReferralCode" style="font-family: 'Space Grotesk', monospace; font-size: 1.2rem; font-weight: 800; color: #FBBF24; letter-spacing: 0.06em;">VIDEM-VIP</div>
+          </div>
+          <button type="button" onclick="copyClientReferralCode()" style="background: rgba(245, 158, 11, 0.16); border: 1px solid rgba(245, 158, 11, 0.45); color: #FBBF24; padding: 8px 12px; border-radius: 9px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+            📋 Copiar
+          </button>
+        </div>
+
+        <button type="button" onclick="shareReferralWhatsApp()" style="width: 100%; background: linear-gradient(135deg, #10B981 0%, #059669 100%); color: #FFFFFF; border: none; border-radius: 11px; padding: 12px 16px; font-size: 0.9rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 6px 20px rgba(16, 185, 129, 0.25);">
+          <span>💬 Invitar a un Amigo por WhatsApp</span>
+        </button>
+        <div id="referralCopyFeedback" style="display:none; text-align:center; font-size:0.78rem; color:#34D399; margin-top:8px; font-weight:600;">
+          ✅ Código copiado al portapapeles
+        </div>
+      </div>
+
     </section>
 
   </main>
 
-  <script src="/js/app-client.js?v=2.0"></script>
+  <script src="/js/app-client.js?v=2.1"></script>
 </body>
 </html>
 

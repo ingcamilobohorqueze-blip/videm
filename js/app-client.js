@@ -106,7 +106,8 @@ function showClientDashboard() {
 
   // Soporte de WhatsApp dinámico por país (España vs Colombia)
   const isClientSpain = (
-    (activeClient.phone && activeClient.phone.startsWith('34')) ||
+    activeClient.region === 'ES' ||
+    (activeClient.phone && String(activeClient.phone).replace(/\D/g, '').startsWith('34')) ||
     (activeClient.plan && activeClient.plan.includes('€')) ||
     (new URLSearchParams(window.location.search).get('pais') === 'es')
   );
@@ -119,8 +120,90 @@ function showClientDashboard() {
     }
   }
 
+  // Renderizar código de referido y días bono ganados
+  renderClientReferralSection();
+
+  // Refrescar en segundo plano fecha de vencimiento y bonos reales desde Supabase crm_clients
+  refreshClientProfileLive();
+
   // Pre-load default popular search
   searchVaultTitles('Acción');
+}
+
+function getEffectiveReferralCode() {
+  if (activeClient?.referralCode) return activeClient.referralCode;
+  const digits = (String(activeClient?.user || '').match(/(\d{4})/) || ['', 'VIP'])[1];
+  const prefix = String(activeClient?.name || 'VIP').replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 4) || 'VIP';
+  return `VIDEM-${prefix}${digits}`;
+}
+
+function renderClientReferralSection() {
+  const codeEl = document.getElementById('clientReferralCode');
+  const bonusEl = document.getElementById('clientBonusDaysBadge');
+  if (codeEl) codeEl.textContent = getEffectiveReferralCode();
+  if (bonusEl) {
+    const days = Number(activeClient?.referralBonusDaysPending || 0);
+    bonusEl.textContent = days > 0 ? `🎉 +${days} días ganados` : '+30 días por amigo';
+  }
+}
+
+async function refreshClientProfileLive() {
+  if (!activeClient?.user) return;
+  try {
+    const res = await fetch('/api/client-auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'refresh', user: activeClient.user })
+    });
+    const data = await res.json();
+    if (data.success && data.client) {
+      activeClient = { ...activeClient, ...data.client };
+      localStorage.setItem('videm_client_session_v1', JSON.stringify(activeClient));
+      if (activeClient.endDate) {
+        const end = new Date(activeClient.endDate);
+        const renewEl = document.getElementById('statRenewal');
+        if (renewEl) renewEl.textContent = end.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+      renderClientReferralSection();
+    }
+  } catch (e) {}
+}
+
+function copyClientReferralCode() {
+  const code = getEffectiveReferralCode();
+  const feedback = document.getElementById('referralCopyFeedback');
+  const done = () => {
+    if (feedback) {
+      feedback.style.display = 'block';
+      setTimeout(() => { feedback.style.display = 'none'; }, 2500);
+    }
+  };
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(code).then(done).catch(done);
+  } else {
+    done();
+  }
+}
+
+function shareReferralWhatsApp() {
+  const code = getEffectiveReferralCode();
+  const isSpain = (
+    activeClient?.region === 'ES' ||
+    (activeClient?.phone && String(activeClient.phone).replace(/\D/g, '').startsWith('34'))
+  );
+  const videmWaNumber = isSpain ? '34746057776' : '573015568904';
+  const directText = `Hola, vengo referido con el código ${code} y quiero activar mi cine 4K en VIDEM`;
+  const directLink = `https://wa.me/${videmWaNumber}?text=${encodeURIComponent(directText)}`;
+
+  const inviteMsg = [
+    `🍿🎬 ¡Te recomiendo *VIDEM 4K Cinema*! Yo lo uso en mi Smart TV y tiene todo el cine y series en 4K real (Dolby Vision / Atmos) sin pagar 5 plataformas.`,
+    ``,
+    `🎁 Pide tu *Demo Gratis de 2 horas* o activa tu plan usando mi código de invitado: *${code}*`,
+    ``,
+    `👉 Escríbeles directo aquí (ya lleva mi código): ${directLink}`
+  ].join('\n');
+
+  window.open(`https://wa.me/?text=${encodeURIComponent(inviteMsg)}`, '_blank');
 }
 
 // Authentication Flow

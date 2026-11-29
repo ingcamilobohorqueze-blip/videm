@@ -3,7 +3,7 @@
  * Cache Version: videm-admin-v1.0.0
  */
 
-const CACHE_NAME = 'videm-admin-shell-v3.5';
+const CACHE_NAME = 'videm-admin-shell-v4.2';
 
 const STATIC_ASSETS = [
   '/admin',
@@ -80,9 +80,14 @@ self.addEventListener('fetch', (event) => {
         .catch(async () => {
           const cachedRes = await caches.match(req);
           if (cachedRes) return cachedRes;
-          const adminFallback = await caches.match('/admin.html') || await caches.match('/admin');
-          if (adminFallback) return adminFallback;
-          return new Response('<h1>VIDEM Admin - Conexión sin internet</h1><p>Verifica tu conexión para sincronizar con Stremio y Real-Debrid.</p>', {
+          if (url.pathname.startsWith('/app')) {
+            const appFallback = await caches.match('/app.html') || await caches.match('/app');
+            if (appFallback) return appFallback;
+          } else {
+            const adminFallback = await caches.match('/admin.html') || await caches.match('/admin');
+            if (adminFallback) return adminFallback;
+          }
+          return new Response('<h1>VIDEM - Conexión sin internet</h1><p>Verifica tu conexión a internet para continuar.</p>', {
             headers: { 'Content-Type': 'text/html; charset=utf-8' }
           });
         })

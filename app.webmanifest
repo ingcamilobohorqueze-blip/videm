@@ -1,9 +1,10 @@
 {
+  "id": "/app",
   "name": "VIDEM VIP Cinema",
   "short_name": "VIDEM VIP",
   "description": "Tu sala de cine privada 4K Remux en la palma de tu mano.",
   "start_url": "/app",
-  "scope": "/",
+  "scope": "/app",
   "display": "standalone",
   "background_color": "#06080D",
   "theme_color": "#06080D",

@@ -1,9 +1,10 @@
 {
+  "id": "/admin",
   "name": "VIDEM Command Center",
   "short_name": "VIDEM Admin",
   "description": "Centro de Operaciones y Aprovisionamiento VIP VIDEM Concierge",
   "start_url": "/admin",
-  "scope": "/",
+  "scope": "/admin",
   "display": "standalone",
   "background_color": "#06080D",
   "theme_color": "#06080D",

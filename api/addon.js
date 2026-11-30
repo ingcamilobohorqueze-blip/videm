@@ -1,4 +1,5 @@
 const https = require('https');
+const http = require('http');
 
 const SUPABASE_URL = 'https://crkkakwpiggnbuwqopsc.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNya2tha3dwaWdnbmJ1d3FvcHNjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzQzNTg3MSwiZXhwIjoyMTA5MDExODcxfQ.n4yTSUUIC4QL-_UKPJSs2qvPwCNJVoFcf-kbZqEpRo4';
@@ -16,7 +17,7 @@ const MOVIE_META_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.7.9",
+  version: "1.7.10",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)",
   resources: [
@@ -119,22 +120,33 @@ function queryJsonUrl(url, timeoutMs = 5500) {
   );
 }
 
-// Health-check relámpago (HEAD) para evitar entregar espejos web caídos o con HTTP 403/404 al reproductor ExoPlayer
-function checkWebStreamAlive(url, timeoutMs = 1300) {
+// Health-check relámpago (HEAD con seguimiento de 302) para descartar espejos caídos (403/404/502/HTML/JSON) antes de llegar al TV
+function checkWebStreamAlive(url, timeoutMs = 2000, hops = 0) {
   return new Promise((resolve) => {
     try {
-      const req = https.request(url, {
+      const mod = url.startsWith('https') ? https : http;
+      const req = mod.request(url, {
         method: 'HEAD',
         headers: { 'User-Agent': 'ExoPlayerLib/2.18' }
       }, (res) => {
-        res.resume();
         const code = res.statusCode || 0;
-        resolve(code >= 200 && code < 400);
+        const loc = res.headers.location;
+        const ct = String(res.headers['content-type'] || '').toLowerCase();
+        res.resume();
+
+        if (code >= 300 && code < 400 && loc && hops < 2) {
+          const nextUrl = loc.startsWith('http') ? loc : new URL(loc, url).href;
+          return resolve(checkWebStreamAlive(nextUrl, timeoutMs, hops + 1));
+        }
+        // Rechazar errores HTTP y páginas HTML/JSON de error disfrazadas de 200
+        if (code < 200 || code >= 400) return resolve(false);
+        if (ct.includes('text/html') || ct.includes('application/json')) return resolve(false);
+        resolve(true);
       });
       req.on('error', () => resolve(false));
       req.setTimeout(timeoutMs, () => {
         req.destroy();
-        resolve(true); // Si solo tarda en responder HEAD, no descartar falsamente
+        resolve(false);
       });
       req.end();
     } catch (e) {
@@ -247,7 +259,7 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam') {
     queryJsonUrl(urlTorrentioPrimary, 4000),
     queryJsonUrl(urlTorrentioSecondary, 4000),
     queryJsonUrl(urlPeerflix, 4000),
-    queryJsonUrl(urlCometDmm, 4500),
+    queryJsonUrl(urlCometDmm, 5200),
     queryJsonUrl(urlTorrentsDb, 3800),
     region === 'latam' ? queryAddonLatamCached() : Promise.resolve({ streams: [] }),
     region === 'latam' ? queryJsonUrl(urlTorrentioGlobal, 4000) : Promise.resolve({ streams: [] }),
@@ -870,13 +882,13 @@ module.exports = async (req, res) => {
           const nonPeerflixDebrid = debridLatino.filter(s => !/addon\.peerflix\.mov/i.test(s.url || ''));
           const peerflixDebrid = debridLatino.filter(s => /addon\.peerflix\.mov/i.test(s.url || ''));
 
-          // Validar en paralelo (max 2.2s) los primeros 5 espejos Web Latino para descartar enlaces con HTTP 403/404 antes de llegar al TV
+          // Validar en paralelo (max 2.0s) los primeros 8 espejos Web Latino siguiendo 302 para descartar 403/404/502/HTML antes de llegar al TV
           let webLatino = webLatinoRaw;
           if (nonPeerflixDebrid.length === 0 && webLatinoRaw.length > 0) {
-            const toProbe = webLatinoRaw.slice(0, 5);
-            const probeResults = await Promise.all(toProbe.map(s => checkWebStreamAlive(s.url, 2200)));
+            const toProbe = webLatinoRaw.slice(0, 8);
+            const probeResults = await Promise.all(toProbe.map(s => checkWebStreamAlive(s.url, 2000)));
             const aliveWeb = toProbe.filter((_, idx) => probeResults[idx]);
-            webLatino = aliveWeb.length > 0 ? aliveWeb : webLatinoRaw;
+            webLatino = aliveWeb.length > 0 ? aliveWeb : [];
           }
 
           if (nonPeerflixDebrid.length > 0) {

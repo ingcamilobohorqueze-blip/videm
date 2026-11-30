@@ -1074,14 +1074,14 @@ module.exports = async (req, res) => {
         }
       }
 
-      // Si el título aún está solo en cines o no tiene copia verificada (descartando falsos positivos / ruso / checo): Mostrar Tarjeta Concierge VIP
+      // Si aún no hay copias verificadas en HD/4K (este aviso desaparece automáticamente en cuanto exista al menos 1 opción verificada)
       if (curated.length === 0) {
         const waContact = region === 'es' ? '+34 746 05 77 76' : '+57 301 556 8904';
         sendJson(200, {
           streams: [
             {
-              name: "✦ VIDEM CONCIERGE",
-              title: `🎩 TÍTULO PRÓXIMAMENTE O BAJO PEDIDO\nEste título aún no cuenta con copia digital verificada en alta definición (evitamos enlaces falsos o de baja calidad).\n💬 Escríbenos a WhatsApp (${waContact}) o solicítalo en videm.tv/app.`,
+              name: "⏳ VIDEM • PRÓXIMAMENTE",
+              title: `🎬 ESTADO: PRÓXIMAMENTE EN ALTA DEFINICIÓN\nEste título aún está en cines o pendiente de lanzamiento digital oficial (evitamos grabaciones de cámara de baja calidad).\n✨ Aparecerá aquí automáticamente en los próximos días en cuanto se libere la versión oficial. Consultas: ${waContact}.`,
               externalUrl: 'https://videm.tv/app'
             }
           ]

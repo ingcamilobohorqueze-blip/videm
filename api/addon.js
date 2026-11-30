@@ -16,7 +16,7 @@ const MOVIE_META_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.7.7",
+  version: "1.7.8",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)",
   resources: [
@@ -752,6 +752,7 @@ module.exports = async (req, res) => {
 
         const isInstantCached = /\[rd\+\]|\[rd⚡\]/i.test(stream.name || '');
         if (isInstantCached) priority += 15;
+        if (/addon\.peerflix\.mov/i.test(streamUrl)) priority -= 12; // Peerflix no verifica DMCA en RD (evitar pantalla "Fichero borrado")
         if (isFromLatamWeb) {
           // Priorizar CDNs estables (Cloudflare Workers / Google Drive Index / cdn.vids.st) sobre /redirect/ que suelen cortarse
           if (/workers\.dev|cdn\.vids\.st/i.test(streamUrl)) priority += 35;
@@ -839,17 +840,28 @@ module.exports = async (req, res) => {
         // Si hay Español Latino verificado (Debrid o MKV directo): Hasta 3 en Latino + 2 en Original
         // Si NO hay Latino verificado: 3 en Original (Smart TV + Calidad Media + 4K) + máximo 1 en Castellano advertido + máximo 1 fallback web si existe
         if (latinoList.length > 0) {
-          // Si los únicos enlaces latinos son de servidores web externos (Addon Latam, no Real-Debrid),
-          // mostrar máximo 1 opción web Latino (evitando llenar el Top 3 con mirrors piratas) + 3 opciones Real-Debrid limpias
+          // Separar Debrid confiable (Torrentio/Comet) vs Peerflix (puede tener DMCA "Fichero borrado") vs Web Latino (Addon Latam)
           const debridLatino = latinoList.filter(s => (s.name || '').indexOf('(WEB)') === -1);
-          if (debridLatino.length > 0) {
+          const webLatino = latinoList.filter(s => (s.name || '').indexOf('(WEB)') !== -1);
+          const nonPeerflixDebrid = debridLatino.filter(s => !/addon\.peerflix\.mov/i.test(s.url || ''));
+          const peerflixDebrid = debridLatino.filter(s => /addon\.peerflix\.mov/i.test(s.url || ''));
+
+          if (nonPeerflixDebrid.length > 0) {
             curated = [
-              ...pickDiverseResolutions(debridLatino, 3),
+              ...pickDiverseResolutions(nonPeerflixDebrid, 2),
+              ...peerflixDebrid.slice(0, 1),
               ...pickDiverseResolutions(originalList, 2)
+            ];
+          } else if (peerflixDebrid.length > 0) {
+            // Limitar Peerflix a 1 opción y garantizar SIEMPRE respaldo Latino Web vivo + Multi-Audio/Original Real-Debrid
+            curated = [
+              ...peerflixDebrid.slice(0, 1),
+              ...webLatino.slice(0, 1),
+              ...pickDiverseResolutions(originalList, 3)
             ];
           } else {
             curated = [
-              ...latinoList.slice(0, 2),
+              ...webLatino.slice(0, 2),
               ...pickDiverseResolutions(originalList, 2),
               ...spainList.slice(0, 1)
             ];

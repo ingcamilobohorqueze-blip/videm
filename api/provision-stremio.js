@@ -1,5 +1,19 @@
 const https = require('https');
 
+function fetchManifestJson(url, timeoutMs = 4500) {
+  return new Promise((resolve) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' } }, (r) => {
+      let b = '';
+      r.on('data', c => b += c);
+      r.on('end', () => {
+        try { resolve(JSON.parse(b)); } catch (e) { resolve(null); }
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.setTimeout(timeoutMs, () => { req.destroy(); resolve(null); });
+  });
+}
+
 module.exports = async (req, res) => {
   // CORS Headers
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -56,7 +70,7 @@ module.exports = async (req, res) => {
     const manifestUrl = `https://videm.tv/api/addon/${encodeURIComponent(tokenPath)}/manifest.json`;
     const videmManifest = {
       id: 'tv.videm.cinema',
-      version: '1.7.7',
+      version: '1.7.11',
       name: isSpain ? 'VIDEM 4K Cinema (España)' : 'VIDEM 4K Cinema',
       description: isSpain
         ? 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Castellano, VOSE, Multi-Audio & Subtítulos Sincronizados)'
@@ -95,13 +109,39 @@ module.exports = async (req, res) => {
       req.end();
     });
 
-    // 4. Limpiar duplicados (Torrentio genérico y versiones anteriores) e inyectar VIDEM 4K en Posición #1
-    const cleanAddons = existingAddons.filter(a => a.manifest?.id !== 'com.stremio.torrentio.addon' && a.manifest?.id !== 'tv.videm.cinema');
+    // 4. Purga de addons innecesarios/conflictivos (WatchHub pide cuenta de Netflix, Public Domain, Halloween, Torrentio duplicado)
+    //    e inyección del Stack Maestro VIDEM: VIDEM 4K Cinema (#1) + Streaming Catalogs (Netflix/Disney+/Prime/AppleTV+) + TMDB Español
+    const purgeIds = new Set([
+      'com.stremio.torrentio.addon',
+      'tv.videm.cinema',
+      'org.stremio.watchhub',
+      'org.stremio.pubdomainmovies'
+    ]);
+    const cleanAddons = existingAddons.filter(a => !purgeIds.has(a.manifest?.id) && !/halloween/i.test(a.manifest?.name || ''));
     cleanAddons.unshift({
       transportUrl: manifestUrl,
       transportName: 'http',
       manifest: videmManifest
     });
+
+    const streamingCatalogUrl = 'https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json';
+    const tmdbLang = isSpain ? 'es-ES' : 'es-MX';
+    const tmdbUrl = `https://tmdb.elfhosted.com/${encodeURIComponent(JSON.stringify({ language: tmdbLang }))}/manifest.json`;
+
+    const hasStreamingCat = cleanAddons.some(a => a.manifest?.id === 'pw.ers.netflix-catalog');
+    const hasTmdb = cleanAddons.some(a => a.manifest?.id === 'tmdb-addon');
+
+    const [streamingManifest, tmdbManifest] = await Promise.all([
+      hasStreamingCat ? Promise.resolve(null) : fetchManifestJson(streamingCatalogUrl),
+      hasTmdb ? Promise.resolve(null) : fetchManifestJson(tmdbUrl)
+    ]);
+
+    if (streamingManifest) {
+      cleanAddons.push({ transportUrl: streamingCatalogUrl, transportName: 'http', manifest: streamingManifest });
+    }
+    if (tmdbManifest) {
+      cleanAddons.push({ transportUrl: tmdbUrl, transportName: 'http', manifest: tmdbManifest });
+    }
 
     // 5. AddonCollectionSet
     await new Promise((resolve, reject) => {

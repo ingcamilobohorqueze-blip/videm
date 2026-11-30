@@ -16,7 +16,7 @@ const MOVIE_META_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.7.8",
+  version: "1.7.9",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)",
   resources: [
@@ -117,6 +117,30 @@ function queryJsonUrl(url, timeoutMs = 5500) {
   return fetchRawJson(url, timeoutMs).then(parsed =>
     parsed && Array.isArray(parsed.streams) ? parsed : { streams: [] }
   );
+}
+
+// Health-check relámpago (HEAD) para evitar entregar espejos web caídos o con HTTP 403/404 al reproductor ExoPlayer
+function checkWebStreamAlive(url, timeoutMs = 1300) {
+  return new Promise((resolve) => {
+    try {
+      const req = https.request(url, {
+        method: 'HEAD',
+        headers: { 'User-Agent': 'ExoPlayerLib/2.18' }
+      }, (res) => {
+        res.resume();
+        const code = res.statusCode || 0;
+        resolve(code >= 200 && code < 400);
+      });
+      req.on('error', () => resolve(false));
+      req.setTimeout(timeoutMs, () => {
+        req.destroy();
+        resolve(true); // Si solo tarda en responder HEAD, no descartar falsamente
+      });
+      req.end();
+    } catch (e) {
+      resolve(false);
+    }
+  });
 }
 
 // Traducir IDs "tmdb:12345" o "tmdb:12345:1:1" a su "tt..." (IMDb ID) para que Torrentio/Peerflix encuentren todos los enlaces
@@ -842,9 +866,18 @@ module.exports = async (req, res) => {
         if (latinoList.length > 0) {
           // Separar Debrid confiable (Torrentio/Comet) vs Peerflix (puede tener DMCA "Fichero borrado") vs Web Latino (Addon Latam)
           const debridLatino = latinoList.filter(s => (s.name || '').indexOf('(WEB)') === -1);
-          const webLatino = latinoList.filter(s => (s.name || '').indexOf('(WEB)') !== -1);
+          const webLatinoRaw = latinoList.filter(s => (s.name || '').indexOf('(WEB)') !== -1);
           const nonPeerflixDebrid = debridLatino.filter(s => !/addon\.peerflix\.mov/i.test(s.url || ''));
           const peerflixDebrid = debridLatino.filter(s => /addon\.peerflix\.mov/i.test(s.url || ''));
+
+          // Validar en paralelo (max 2.2s) los primeros 5 espejos Web Latino para descartar enlaces con HTTP 403/404 antes de llegar al TV
+          let webLatino = webLatinoRaw;
+          if (nonPeerflixDebrid.length === 0 && webLatinoRaw.length > 0) {
+            const toProbe = webLatinoRaw.slice(0, 5);
+            const probeResults = await Promise.all(toProbe.map(s => checkWebStreamAlive(s.url, 2200)));
+            const aliveWeb = toProbe.filter((_, idx) => probeResults[idx]);
+            webLatino = aliveWeb.length > 0 ? aliveWeb : webLatinoRaw;
+          }
 
           if (nonPeerflixDebrid.length > 0) {
             curated = [
@@ -853,7 +886,7 @@ module.exports = async (req, res) => {
               ...pickDiverseResolutions(originalList, 2)
             ];
           } else if (peerflixDebrid.length > 0) {
-            // Limitar Peerflix a 1 opción y garantizar SIEMPRE respaldo Latino Web vivo + Multi-Audio/Original Real-Debrid
+            // Limitar Peerflix a 1 opción y garantizar SIEMPRE respaldo Latino Web VIVO (sin 403) + Multi-Audio/Original Real-Debrid
             curated = [
               ...peerflixDebrid.slice(0, 1),
               ...webLatino.slice(0, 1),

@@ -7,17 +7,21 @@ const DEMO_EMAIL = 'vip.8294@videm.tv';
 
 const VIDEM_MANIFEST = {
   id: 'tv.videm.cinema',
-  version: '1.7.11',
+  version: '1.8.0',
   name: 'VIDEM 4K Cinema',
-  description: 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)',
+  description: 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Búsqueda por Actor/Director, Subtítulos Sincronizados & Smart TV Friendly)',
   resources: [
+    'catalog',
     'stream',
     'subtitles',
     { name: 'meta', types: ['series', 'movie'], idPrefixes: ['tt'] }
   ],
   types: ['movie', 'series', 'anime'],
   idPrefixes: ['tt', 'kitsu', 'tmdb:'],
-  catalogs: [],
+  catalogs: [
+    { type: 'movie', id: 'videm-person-movies', name: '✦ VIDEM • Por Actor / Director', extra: [{ name: 'search', isRequired: true }] },
+    { type: 'series', id: 'videm-person-series', name: '✦ VIDEM • Por Actor / Director', extra: [{ name: 'search', isRequired: true }] }
+  ],
   background: 'https://videm.tv/assets/images/hero-home-theater.jpeg',
   logo: 'https://videm.tv/assets/icons/icon-192.png',
   behaviorHints: { configurable: false, configurationRequired: false }
@@ -136,7 +140,7 @@ async function ensureDemoAddons(authKey, region = 'latam') {
       ? 'https://videm.tv/api/addon/es/manifest.json'
       : 'https://videm.tv/api/addon/manifest.json';
 
-    const hasVidem = existing.some((a, idx) => a.manifest?.id === 'tv.videm.cinema' && a.transportUrl === targetUrl && a.manifest?.version === '1.7.11' && idx === 0);
+    const hasVidem = existing.some((a, idx) => a.manifest?.id === 'tv.videm.cinema' && a.transportUrl === targetUrl && a.manifest?.version === '1.8.0' && idx === 0);
     if (!hasVidem) {
       const clean = existing.filter(a => a.manifest?.id !== 'tv.videm.cinema');
       clean.unshift({

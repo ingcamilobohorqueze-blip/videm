@@ -15,12 +15,32 @@ const LATAM_CACHE_TTL = 20 * 60 * 1000;
 const movieMetaCache = new Map(); // Caché de 24h para año/título oficial de películas (evita infiltrados de remakes como Batman 1989 en 2022)
 const MOVIE_META_CACHE_TTL = 24 * 60 * 60 * 1000;
 
+const TMDB_API_KEY = '8265bd1679663a7ea12ac168da84d2e8';
+const personSearchCache = new Map(); // Caché de 6h para búsquedas por Actor/Director
+const PERSON_CACHE_TTL = 6 * 60 * 60 * 1000;
+
+const VIDEM_CATALOGS = [
+  {
+    type: "movie",
+    id: "videm-person-movies",
+    name: "✦ VIDEM • Por Actor / Director",
+    extra: [{ name: "search", isRequired: true }]
+  },
+  {
+    type: "series",
+    id: "videm-person-series",
+    name: "✦ VIDEM • Por Actor / Director",
+    extra: [{ name: "search", isRequired: true }]
+  }
+];
+
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.7.11",
+  version: "1.8.0",
   name: "VIDEM 4K Cinema",
-  description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)",
+  description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Búsqueda por Actor/Director, Subtítulos Sincronizados & Smart TV Friendly)",
   resources: [
+    "catalog",
     "stream",
     "subtitles",
     {
@@ -31,7 +51,7 @@ const MANIFEST = {
   ],
   types: ["movie", "series", "anime"],
   idPrefixes: ["tt", "kitsu", "tmdb:"],
-  catalogs: [],
+  catalogs: VIDEM_CATALOGS,
   background: "https://videm.tv/assets/images/hero-home-theater.jpeg",
   logo: "https://videm.tv/assets/icons/icon-192.png",
   behaviorHints: {
@@ -446,6 +466,110 @@ module.exports = async (req, res) => {
       });
     } else {
       sendJson(200, MANIFEST);
+    }
+    return;
+  }
+
+  // 1.2. Endpoint de Catálogo / Búsqueda por Actor o Director (/catalog/:type/:id/search=:query.json)
+  const catalogMatch = urlPath.match(/catalog\/([^\/]+)\/([^\/]+)(?:\/(.+))?/) || rawUrl.match(/catalog\/([^\/]+)\/([^\/]+)(?:\/(.+))?/);
+  if (catalogMatch) {
+    const type = catalogMatch[1];
+    const catalogId = catalogMatch[2].replace(/\.json$/i, '');
+    const extraRaw = (catalogMatch[3] || '').replace(/\.json$/i, '');
+    const searchMatch = extraRaw.match(/search=([^&]+)/i);
+    const query = searchMatch ? decodeURIComponent(searchMatch[1]).trim() : '';
+
+    if (!query || query.length < 3 || !catalogId.startsWith('videm-person-')) {
+      sendJson(200, { metas: [] });
+      return;
+    }
+
+    const tmdbLang = region === 'es' ? 'es-ES' : 'es-MX';
+    const cacheKey = `${type}:${tmdbLang}:${query.toLowerCase()}`;
+    const cached = personSearchCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < PERSON_CACHE_TTL) {
+      sendJson(200, { metas: cached.metas });
+      return;
+    }
+
+    try {
+      const searchUrl = `https://api.themoviedb.org/3/search/person?query=${encodeURIComponent(query)}&language=${tmdbLang}&page=1&include_adult=false&api_key=${TMDB_API_KEY}`;
+      const personRes = await fetchRawJson(searchUrl, 4000);
+      const topPerson = (personRes?.results || [])[0];
+
+      // Evitar ruido cuando el usuario busca el título de una película (ej. "Matrix") y no un actor/director real
+      if (!topPerson || !topPerson.id) {
+        sendJson(200, { metas: [] });
+        return;
+      }
+
+      const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ').trim();
+      const qTokens = norm(query).split(/\s+/).filter(w => w.length >= 2);
+      const pNameNorm = norm(topPerson.name);
+      const tokenMatches = qTokens.filter(t => pNameNorm.includes(t)).length;
+      if (tokenMatches === 0 || (qTokens.length >= 2 && tokenMatches < 1) || (topPerson.popularity || 0) < 1.5) {
+        sendJson(200, { metas: [] });
+        return;
+      }
+
+      const creditsUrl = `https://api.themoviedb.org/3/person/${topPerson.id}/combined_credits?language=${tmdbLang}&api_key=${TMDB_API_KEY}`;
+      const creditsRes = await fetchRawJson(creditsUrl, 4500);
+      const targetMediaType = type === 'series' ? 'tv' : 'movie';
+
+      const castItems = (creditsRes?.cast || []).filter(item => {
+        if (item.media_type !== targetMediaType || !item.poster_path) return false;
+        const genres = item.genre_ids || [];
+        // Excluir talk shows, noticias y apariciones como "Self / Himself" en entrevistas
+        if (genres.includes(10767) || genres.includes(10763)) return false;
+        if (/^(self|himself|herself|archive footage|uncredited)/i.test(String(item.character || '').trim())) return false;
+        return true;
+      });
+
+      const crewItems = (creditsRes?.crew || []).filter(item => {
+        if (item.media_type !== targetMediaType || !item.poster_path) return false;
+        const job = String(item.job || '').toLowerCase();
+        return job === 'director' || job === 'creator' || (topPerson.known_for_department === 'Directing' && job.includes('director'));
+      });
+
+      const seenIds = new Set();
+      const merged = [];
+      for (const item of [...crewItems, ...castItems]) {
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        merged.push(item);
+      }
+
+      // Ordenar por relevancia real (películas/series icónicas primero)
+      merged.sort((a, b) => {
+        const scoreA = (a.vote_count || 0) * 0.5 + (a.popularity || 0) * 12 + ((a.vote_average || 0) >= 7 ? 150 : 0);
+        const scoreB = (b.vote_count || 0) * 0.5 + (b.popularity || 0) * 12 + ((b.vote_average || 0) >= 7 ? 150 : 0);
+        return scoreB - scoreA;
+      });
+
+      const metas = merged.slice(0, 24).map(item => {
+        const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+        const roleLabel = item.job ? `🎬 ${item.job}: ${topPerson.name}` : `⭐ ${topPerson.name}${item.character ? ` (${item.character})` : ''}`;
+        return {
+          id: `tmdb:${item.id}`,
+          type,
+          name: item.title || item.name || item.original_title || item.original_name || '',
+          poster: `https://image.tmdb.org/t/p/w500${item.poster_path}`,
+          ...(item.backdrop_path ? { background: `https://image.tmdb.org/t/p/w1280${item.backdrop_path}` } : {}),
+          ...(year ? { releaseInfo: year } : {}),
+          ...(item.vote_average ? { imdbRating: Number(item.vote_average).toFixed(1) } : {}),
+          description: `${roleLabel}\n${item.overview || ''}`.trim()
+        };
+      });
+
+      personSearchCache.set(cacheKey, { ts: Date.now(), metas });
+      if (personSearchCache.size > 200) {
+        const firstKey = personSearchCache.keys().next().value;
+        personSearchCache.delete(firstKey);
+      }
+
+      sendJson(200, { metas });
+    } catch (e) {
+      sendJson(200, { metas: [] });
     }
     return;
   }

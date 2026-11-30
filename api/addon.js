@@ -17,7 +17,7 @@ const MOVIE_META_CACHE_TTL = 24 * 60 * 60 * 1000;
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.7.10",
+  version: "1.7.11",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Subtítulos Sincronizados, Smart TV Friendly & Metadatos Actualizados)",
   resources: [
@@ -319,7 +319,8 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam') {
     if (type === 'movie' && /complete\s+\d{4}-\d{4}\s+series|dragon\s*ball\s*z|\bs\d{2}e\d{2}\b/i.test(fullText)) {
       continue;
     }
-    // Si estamos consultando una película con año oficial conocido, descartar remakes/versiones de otro año (ej. Batman 1989 infiltrado en The Batman 2022)
+    // Si estamos consultando una película con año oficial conocido, descartar remakes/versiones de otro año (ej. Batman 1989 en 2022)
+    // y también descartar películas completamente ajenas del mismo año (ej. "Chlapec / The Child (2026)(CZ/ES)" infiltrada en "The Cat in the Hat (2026)")
     if (type === 'movie' && movieMeta?.year) {
       const releaseHeader = `${(s.title || s.description || '').split('\n')[0] || ''} ${s.behaviorHints?.filename || ''}`;
       const yearMatches = releaseHeader.match(/\b(19\d{2}|20[0-3]\d)\b/g);
@@ -329,6 +330,26 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam') {
         if (candidateYears.length > 0) {
           const hasMatchingYear = candidateYears.some(y => Math.abs(y - movieMeta.year) <= 1);
           if (!hasMatchingYear) continue;
+        }
+      }
+      // Validación de título para releases no traducidos al español (o con idiomas CZ/PL infiltrados)
+      if (movieMeta.name) {
+        const headerLower = releaseHeader.toLowerCase();
+        const isSpanishNamed = /latino|dual[\s._-]*lat|castellano|español|mejortorrent|wolfmax|dontorrent|cinecalidad|pelisenhd|hackstore/i.test(fullText) || (s.name || '') === 'Addon Latam';
+        const hasCentralEuroTag = /\b(cz|sk|pl)\b|chlapec|lektor|polski|sktorrent/i.test(headerLower);
+        if (!isSpanishNamed || hasCentralEuroTag) {
+          const stopWords = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'that', 'this', 'del', 'los', 'las', 'una', 'con', 'por', 'para']);
+          const titleTokens = movieMeta.name
+            .toLowerCase()
+            .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .split(/\s+/)
+            .filter(w => w.length >= 3 && !stopWords.has(w) && !/^\d{4}$/.test(w));
+          if (titleTokens.length > 0) {
+            const normHeader = headerLower.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const matchesAnyToken = titleTokens.some(tok => normHeader.includes(tok));
+            if (!matchesAnyToken) continue;
+          }
         }
       }
     }
@@ -624,7 +645,7 @@ module.exports = async (req, res) => {
           (/vose|sub[\s._-]*castellano|castellano[\s._-]*sub/i.test(lower) && !/dual|multi|audio[\s:._-]*castellano|doblaje[\s:._-]*castellano/i.test(lower)) ||
           isLikelySubOnlySpainFlag
         );
-        const isCastellano = !hasCyrillicOrRusStudio && !isLatinoAny && !isOnlySubtitledLatino && !isOnlySubtitledCastellano && (
+        const isCastellano = !hasCyrillicOrRusStudio && !hasPolish && !isLatinoAny && !isOnlySubtitledLatino && !isOnlySubtitledCastellano && (
           isLatamWebCastellanoUrl || hasSpainFlag || hasSpainTrackerOrTag || /spanish|español/i.test(lower)
         );
 
@@ -914,8 +935,7 @@ module.exports = async (req, res) => {
         } else {
           curated = [
             ...pickDiverseResolutions(originalList, 3),
-            ...spainList.slice(0, 1),
-            ...(originalList.length === 0 ? fallbackWebList.slice(0, 1) : [])
+            ...spainList.slice(0, 1)
           ];
         }
       }
@@ -929,14 +949,14 @@ module.exports = async (req, res) => {
         }
       }
 
-      // Si el título antiguo solo tenía enlaces en Ruso u otros idiomas bloqueados: Mostrar Tarjeta Concierge VIP Bajo Pedido (nunca enlaces rusos)
+      // Si el título aún está solo en cines o no tiene copia verificada (descartando falsos positivos / ruso / checo): Mostrar Tarjeta Concierge VIP
       if (curated.length === 0) {
         const waContact = region === 'es' ? '+34 746 05 77 76' : '+57 301 556 8904';
         sendJson(200, {
           streams: [
             {
               name: "✦ VIDEM CONCIERGE",
-              title: `🎩 TÍTULO CLÁSICO BAJO PEDIDO\nEste título clásico no tiene copia pública verificada en Español/Original (se filtraron pistas en ruso).\n💬 Escríbenos a WhatsApp (${waContact}) y lo cargamos en tu Bóveda Privada VIDEM.`,
+              title: `🎩 TÍTULO PRÓXIMAMENTE O BAJO PEDIDO\nEste título aún no cuenta con copia digital verificada en alta definición (evitamos enlaces falsos o de baja calidad).\n💬 Escríbenos a WhatsApp (${waContact}) o solicítalo en videm.tv/app.`,
               behaviorHints: { notWebReady: true }
             }
           ]

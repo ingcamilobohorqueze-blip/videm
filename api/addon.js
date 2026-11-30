@@ -681,12 +681,13 @@ module.exports = async (req, res) => {
       const active = await isDemoActive();
       if (!active) {
         const waContact = region === 'es' ? '+34 746 05 77 76' : '+57 301 556 8904';
+        const waNum = region === 'es' ? '34746057776' : '573015568904';
         sendJson(200, {
           streams: [
             {
               name: "⛔ VIDEM 4K",
               title: `🔒 PASE DEMO FINALIZADO\nTu prueba de cortesía ha terminado.\n💬 Escríbenos a WhatsApp (${waContact}) para activar tu Membresía VIP 4K.`,
-              behaviorHints: { notWebReady: true }
+              externalUrl: `https://wa.me/${waNum}?text=${encodeURIComponent('Hola VIDEM, quiero activar mi Membresía VIP 4K')}`
             }
           ]
         });
@@ -1081,7 +1082,7 @@ module.exports = async (req, res) => {
             {
               name: "✦ VIDEM CONCIERGE",
               title: `🎩 TÍTULO PRÓXIMAMENTE O BAJO PEDIDO\nEste título aún no cuenta con copia digital verificada en alta definición (evitamos enlaces falsos o de baja calidad).\n💬 Escríbenos a WhatsApp (${waContact}) o solicítalo en videm.tv/app.`,
-              behaviorHints: { notWebReady: true }
+              externalUrl: 'https://videm.tv/app'
             }
           ]
         });

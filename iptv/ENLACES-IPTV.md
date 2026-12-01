@@ -18,12 +18,16 @@ Incluye toda tu parrilla seleccionada en [`PARRILLA-CANALES.md`](file:///c:/User
 
 ---
 
-## 2. 🇨🇴 Lista Independiente de Respaldo Colombia (`co.m3u` — TDT + ESPN + Cable)
-No pasa por el servidor de TREX (no consume tu conexión simultánea de TREX y sirve como respaldo independiente):
+## 2. 🇨🇴 Lista Pública TV Colombia (Para Compartir con Amigos y Clientes VIDEM)
+100% independiente de TREX (sin credenciales privadas, no consume tu conexión, incluye Caracol/RCN/Canal 1/CityTV/Señal Colombia 1080p, Win Sports, ESPN 1–7 activos, cable libre sin enlaces muertos y guía EPG automática):
 
-* **URL Lista M3U Colombia Optimizada (Con Logos y EPG corregidos desde nuestro servidor):**
+* **URL Lista M3U Pública TV Colombia (Lista para compartir):**
   ```text
-  https://videm.tv/api/trex?lista=co
+  https://videm.tv/api/tv-co
+  ```
+* **URL Guía EPG XML (Para apps que pidan la EPG aparte):**
+  ```text
+  https://videm.tv/api/tv-co?epg=xml
   ```
 * **URL Lista M3U Colombia Original (Repositorio Público `iptv-org`):**
   ```text

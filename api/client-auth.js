@@ -245,6 +245,7 @@ module.exports = async (req, res) => {
       const crmList = await fetchCrmClientsFromSupabase();
       const crmMatch = matchCrmClient(crmList, cleanUser, cleanDigits);
       if (crmMatch) {
+        const stremioAuthKey = await getStremioAuthKey(crmMatch.stremio_user, crmMatch.stremio_pass);
         return res.status(200).json({
           success: true,
           client: {
@@ -257,7 +258,8 @@ module.exports = async (req, res) => {
             audioRegion: crmMatch.audio_region || 'latam',
             endDate: crmMatch.end_date,
             referralCode: crmMatch.referral_code || ('VIDEM-' + (String(crmMatch.stremio_user || '').match(/(\d{4})/) || ['', 'VIP'])[1]),
-            referralBonusDaysPending: Number(crmMatch.referral_bonus_days_pending || 0)
+            referralBonusDaysPending: Number(crmMatch.referral_bonus_days_pending || 0),
+            ...(stremioAuthKey ? { stremioAuthKey } : {})
           }
         });
       }

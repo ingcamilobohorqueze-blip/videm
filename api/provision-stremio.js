@@ -44,27 +44,45 @@ module.exports = async (req, res) => {
     const isSpain = region ? region === 'es' : Boolean(phone && /^(\+?34)/.test(String(phone).trim()));
     const tokenPath = isSpain ? `es_${rdToken}` : rdToken;
 
-    // 1. Iniciar sesión en Stremio
-    const authKey = await new Promise((resolve, reject) => {
-      const data = JSON.stringify({ email, password });
-      const lReq = https.request('https://api.strem.io/api/login', {
+    // 1. Iniciar sesión en Stremio (si la cuenta no existe todavía, auto-registrarla en Stremio Cloud)
+    const callStremioApi = (endpoint, payload) => new Promise((resolve, reject) => {
+      const data = JSON.stringify(payload);
+      const lReq = https.request(`https://api.strem.io/api/${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) }
       }, (lRes) => {
         let lBody = '';
         lRes.on('data', c => lBody += c);
         lRes.on('end', () => {
-          try {
-            const json = JSON.parse(lBody);
-            if (json.result?.authKey) resolve(json.result.authKey);
-            else reject(new Error(json.error?.message || 'Login falló en Stremio'));
-          } catch (e) { reject(e); }
+          try { resolve(JSON.parse(lBody)); }
+          catch (e) { reject(e); }
         });
       });
       lReq.on('error', reject);
       lReq.write(data);
       lReq.end();
     });
+
+    let authKey = null;
+    const loginJson = await callStremioApi('login', { email, password });
+    if (loginJson.result?.authKey) {
+      authKey = loginJson.result.authKey;
+    } else if (loginJson.error?.code === 2 || String(loginJson.error?.message || '').toLowerCase().includes('not found')) {
+      // Auto-registrar la cuenta limpia en Stremio Cloud automáticamente
+      const regJson = await callStremioApi('register', {
+        type: 'Register',
+        email,
+        password,
+        gdpr_consent: { tos: true, privacy: true, marketing: false, from: 'web' }
+      });
+      if (regJson.result?.authKey) {
+        authKey = regJson.result.authKey;
+      } else {
+        throw new Error(regJson.error?.message || 'No se pudo auto-registrar la cuenta en Stremio');
+      }
+    } else {
+      throw new Error(loginJson.error?.message || 'Login falló en Stremio');
+    }
 
     // 2. Manifiesto Oficial VIDEM 4K Cinema (Marca Blanca con Token Dedicado y Región)
     const manifestUrl = `https://videm.tv/api/addon/${encodeURIComponent(tokenPath)}/manifest.json`;

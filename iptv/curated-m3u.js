@@ -437,18 +437,10 @@ module.exports = async (req, res) => {
 
   const reqUrl = (req && req.url) ? req.url : '';
 
-  // 1. Endpoint Lista Independiente Colombia (co.m3u con cabecera EPG inyectada): /api/trex?lista=co
+  // 1. Endpoint Lista Pública TV Colombia (delegado a iptv/tv-co.js, usado por /tv-co y /tv-co.m3u): /api/trex?lista=co
   if (reqUrl.includes('lista=co')) {
-    try {
-      const coM3u = await fetchCoM3U();
-      res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-      if (res.status && res.send) return res.status(200).send(coM3u);
-      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8' });
-      return res.end(coM3u);
-    } catch (e) {
-      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('#EXTM3U\n# Error cargando co.m3u: ' + e.message);
-    }
+    const tvCoHandler = require('./tv-co');
+    return tvCoHandler(req, res);
   }
 
   // 2. Endpoint Auto-Healer & Auditoría JSON ultrarrápida (<2.5s) para n8n: /api/trex?audit=json

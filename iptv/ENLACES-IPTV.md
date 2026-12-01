@@ -21,13 +21,13 @@ Incluye toda tu parrilla seleccionada en [`PARRILLA-CANALES.md`](file:///c:/User
 ## 2. 🇨🇴 Lista Pública TV Colombia (Para Compartir con Amigos y Clientes VIDEM)
 100% independiente de TREX (sin credenciales privadas, no consume tu conexión, incluye Caracol/RCN/Canal 1/CityTV/Señal Colombia 1080p, Win Sports, ESPN 1–7 activos, cable libre sin enlaces muertos y guía EPG automática):
 
-* **URL Lista M3U Pública TV Colombia (Lista para compartir):**
+* **URL Lista M3U Pública TV Colombia (Lista limpia para compartir con amigos/clientes):**
   ```text
-  https://videm.tv/api/tv-co
+  https://videm.tv/tv-co
   ```
 * **URL Guía EPG XML (Para apps que pidan la EPG aparte):**
   ```text
-  https://videm.tv/api/tv-co?epg=xml
+  https://videm.tv/epg-co.xml
   ```
 * **URL Lista M3U Colombia Original (Repositorio Público `iptv-org`):**
   ```text

@@ -11,7 +11,7 @@ const https = require('https');
 const zlib = require('zlib');
 const config = require('./config');
 
-const PUBLIC_EPG_URL = 'https://videm.tv/api/tv-co?epg=xml';
+const PUBLIC_EPG_URL = 'https://videm.tv/epg-co.xml';
 
 let cachedM3U = null;
 let lastM3UFetch = 0;

@@ -113,6 +113,18 @@
     {
       "source": "/api/addon/(.*)",
       "destination": "/api/addon?path=$1"
+    },
+    {
+      "source": "/tv-co",
+      "destination": "/api/trex?lista=co"
+    },
+    {
+      "source": "/tv-co.m3u",
+      "destination": "/api/trex?lista=co"
+    },
+    {
+      "source": "/epg-co.xml",
+      "destination": "/api/trex?epg=xml"
     }
   ],
   "redirects": [

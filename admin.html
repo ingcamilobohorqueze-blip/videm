@@ -437,20 +437,18 @@
                 </div>
               </div>
 
-              <!-- Selector de Correo Base para Real-Debrid (Camilo Gmail dot-trick vs Natalia Hotmail +alias) -->
+              <!-- Selector de Correo Base para Real-Debrid (Gmail Dot-Trick único para Natalia o Camilo) -->
               <div class="form-group" style="margin-bottom: 12px;">
                 <label for="rdEmailBaseSelect" style="font-size:0.75rem; color:#FBBF24; font-weight:700;">
-                  📧 Correo Base para Registrar en Real-Debrid:
+                  📧 Correo Base para Registrar en Real-Debrid (Dot-Trick único):
                 </label>
                 <select id="rdEmailBaseSelect" class="form-input form-select" onchange="regenerateRdEmailFromBase()">
-                  <option value="camilo_gmail" selected>Gmail Camilo (ing.camilobohorqueze@gmail.com • Dot-Trick
-                    automático)</option>
-                  <option value="natalia_hotmail">Hotmail Natalia (mona_arias@hotmail.com • Alias +vip automático)
-                  </option>
+                  <option value="natalia_gmail" selected>Gmail Natalia (natalia.arias1119@gmail.com • Dot-Trick único)</option>
+                  <option value="camilo_gmail">Gmail Camilo (ing.camilobohorqueze@gmail.com • Dot-Trick único)</option>
                 </select>
                 <small id="rdEmailTip"
                   style="display:block; font-size:0.72rem; color:var(--text-muted); margin-top:4px;">
-                  💡 Gmail ignora los puntos (dot-trick); todos los correos de confirmación llegan a la misma bandeja.
+                  💡 Gmail ignora los puntos (dot-trick): sin "+", Real-Debrid siempre lo acepta y nunca repite correos ya usados.
                 </small>
               </div>
 
@@ -511,6 +509,21 @@
                   style="flex:1; min-width:210px;">
                   <span>⚡ Guardar & Aprovisionar 4K</span>
                 </button>
+              </div>
+
+              <!-- Banner rápido post-creación para enviar Bienvenida por WhatsApp en 1 clic -->
+              <div id="newClientCreatedBanner" style="display:none; margin-top:14px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.40); border-radius:10px; padding:12px 14px;">
+                <div style="font-size:0.86rem; font-weight:700; color:#34D399; margin-bottom:8px;" id="newClientCreatedTitle">
+                  ✅ Cliente creado con éxito
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-success btn-sm" onclick="openLastCreatedClientWhatsApp()">
+                    <span>💬 Enviar Bienvenida + App por WhatsApp</span>
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="copyLastCreatedClientWelcome()">
+                    <span>📋 Copiar Mensaje</span>
+                  </button>
+                </div>
               </div>
             </form>
           </article>
@@ -1135,7 +1148,7 @@
   <div id="toastNotification" class="toast-notification"></div>
 
   <!-- Scripts -->
-  <script src="js/admin.js?v=4.3"></script>
+  <script src="js/admin.js?v=4.4"></script>
 </body>
 
 </html>

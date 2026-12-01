@@ -817,27 +817,48 @@ function syncRdUsernameSuggestion() {
   if (rdUserEl) rdUserEl.value = buildCleanRdUsername(stremioUser);
 }
 
+function generateUniqueGmailDotTrick(baseEmail) {
+  const [localRaw, domain] = String(baseEmail).split('@');
+  const clean = localRaw.replace(/\./g, '');
+  const usedSet = new Set(crmClients.map(c => String(c.rd_email || '').toLowerCase().trim()));
+
+  for (let attempt = 0; attempt < 80; attempt++) {
+    let out = '';
+    let prevDot = false;
+    let dotsAdded = 0;
+    for (let i = 0; i < clean.length; i++) {
+      out += clean[i];
+      if (i < clean.length - 1 && !prevDot && dotsAdded < 4 && Math.random() < 0.28) {
+        out += '.';
+        prevDot = true;
+        dotsAdded++;
+      } else {
+        prevDot = false;
+      }
+    }
+    if (dotsAdded === 0 && clean.length > 2) {
+      const pos = 1 + Math.floor(Math.random() * (clean.length - 2));
+      out = clean.slice(0, pos) + '.' + clean.slice(pos);
+    }
+    const candidate = `${out}@${domain}`;
+    if (!usedSet.has(candidate.toLowerCase())) return candidate;
+  }
+  return baseEmail;
+}
+
 function regenerateRdEmailFromBase() {
-  const base = document.getElementById('rdEmailBaseSelect')?.value || 'camilo_gmail';
+  const base = document.getElementById('rdEmailBaseSelect')?.value || 'natalia_gmail';
   const rdEmailEl = document.getElementById('genRdEmail');
   const tipEl = document.getElementById('rdEmailTip');
-  const stremioUser = document.getElementById('genStremioUser')?.value || '';
-  const digitsMatch = stremioUser.match(/(\d{4})/);
-  const suffix = digitsMatch ? digitsMatch[1] : String(Math.floor(1000 + Math.random() * 9000));
 
-  if (base === 'natalia_hotmail') {
-    if (rdEmailEl) rdEmailEl.value = `mona_arias+vip${suffix}@hotmail.com`;
-    if (tipEl) tipEl.textContent = '💡 Hotmail/Outlook soporta alias con "+texto" (mona_arias+vipXXXX@hotmail.com): Real-Debrid lo ve único y todo llega directo a tu bandeja de mona_arias@hotmail.com.';
+  if (base === 'natalia_gmail') {
+    const uniqueEmail = generateUniqueGmailDotTrick('natalia.arias1119@gmail.com');
+    if (rdEmailEl) rdEmailEl.value = uniqueEmail;
+    if (tipEl) tipEl.textContent = '💡 Dot-trick único para natalia.arias1119@gmail.com: sin "+", Real-Debrid siempre lo acepta y todo llega a la bandeja de Natalia.';
   } else {
-    const dotVariants = [
-      'ing.camilo.bohorquez.e@gmail.com',
-      'ing.camilobohorquez.e@gmail.com',
-      'i.ng.camilo.bohorqueze@gmail.com',
-      'ing.c.amilo.bohorqueze@gmail.com',
-      'ing.camilo.bohorqueze@gmail.com'
-    ];
-    if (rdEmailEl) rdEmailEl.value = dotVariants[Math.floor(Math.random() * dotVariants.length)];
-    if (tipEl) tipEl.textContent = '💡 Gmail ignora los puntos (dot-trick): Real-Debrid lo ve único y todo llega a ing.camilobohorqueze@gmail.com.';
+    const uniqueEmail = generateUniqueGmailDotTrick('ing.camilobohorqueze@gmail.com');
+    if (rdEmailEl) rdEmailEl.value = uniqueEmail;
+    if (tipEl) tipEl.textContent = '💡 Dot-trick único para ing.camilobohorqueze@gmail.com: sin "+", Real-Debrid siempre lo acepta y todo llega a la bandeja de Camilo.';
   }
 }
 
@@ -851,6 +872,39 @@ function generateAutoClientCredentials() {
 
   syncRdUsernameSuggestion();
   regenerateRdEmailFromBase();
+}
+
+let lastCreatedClient = null;
+
+function buildClientWelcomeMessage(c) {
+  const pinMatch = String(c.stremio_user || '').match(/(\d{4})/);
+  const pin = pinMatch ? pinMatch[1] : '0000';
+  return [
+    `✦ *¡Bienvenidos a VIDEM 4K Cinema, ${c.name}!* 🎬🍿`,
+    ``,
+    `Tu sala privada de cine 4K Remux (${c.plan}) ya está activa.`,
+    `📱 *Tu App de Control VIDEM:* https://videm.tv/app`,
+    `• *Usuario:* ${c.stremio_user}`,
+    `• *PIN:* ${pin}`,
+    ``,
+    `🎁 *Tu Código de Referido (Gana 1 mes GRATIS por cada amigo que active su plan mensual):* *${c.referral_code || ''}*`
+  ].join('\n');
+}
+
+function openLastCreatedClientWhatsApp() {
+  if (!lastCreatedClient) return;
+  const cleanPhone = String(lastCreatedClient.phone || '').replace(/[^0-9]/g, '');
+  const msg = buildClientWelcomeMessage(lastCreatedClient);
+  if (cleanPhone.length >= 10) {
+    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+  } else {
+    copyText(msg, '📲 Mensaje copiado (teléfono sin indicativo completo)');
+  }
+}
+
+function copyLastCreatedClientWelcome() {
+  if (!lastCreatedClient) return;
+  copyText(buildClientWelcomeMessage(lastCreatedClient), '📲 Mensaje de Bienvenida + App copiado');
 }
 
 async function saveNewClient(andProvision = false) {
@@ -883,6 +937,12 @@ async function saveNewClient(andProvision = false) {
       gateway, reference, status, stremio_user, stremio_pass, rd_email, rd_token
     });
     if (!res.success) throw new Error(res.error || 'Error al guardar cliente');
+
+    lastCreatedClient = res.client || { name, phone, plan, stremio_user, referral_code: '' };
+    const createdBanner = document.getElementById('newClientCreatedBanner');
+    const createdTitle = document.getElementById('newClientCreatedTitle');
+    if (createdBanner) createdBanner.style.display = 'block';
+    if (createdTitle) createdTitle.textContent = `✅ ¡${name} creado! Envía su Bienvenida + App y Código de Referido en 1 clic:`;
 
     if (andProvision) {
       if (!rd_token) {

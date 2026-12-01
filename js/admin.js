@@ -1243,8 +1243,11 @@ function populateLinkTargetAccounts() {
 }
 
 function onLinkTargetSelectChange() {
+  const val = document.getElementById('linkTargetSelect')?.value;
   const box = document.getElementById('manualAccountFields');
-  if (box) box.style.display = document.getElementById('linkTargetSelect')?.value === 'manual' ? 'block' : 'none';
+  if (box) box.style.display = val === 'manual' ? 'block' : 'none';
+  const demoPhoneBox = document.getElementById('demoClientPhoneBox');
+  if (demoPhoneBox) demoPhoneBox.style.display = val === 'demo' ? 'block' : 'none';
 }
 
 function updateDemoLinkUrl(val) {
@@ -1279,7 +1282,9 @@ async function executeAutonomousLink() {
   if (code.length < 4) { showToast('⚠️ Ingresa el código de 4 letras del televisor'); return; }
   const targetVal = document.getElementById('linkTargetSelect')?.value || 'demo';
 
-  let email = 'vip.8294@videm.tv', password = 'Videm4K.8294**', targetName = 'Demo VIDEM', targetPhone = '573015568904';
+  const isDemoAccount = targetVal === 'demo';
+  const demoPhoneInput = (document.getElementById('demoClientPhone')?.value || '').replace(/[^0-9]/g, '');
+  let email = 'vip.8294@videm.tv', password = 'Videm4K.8294**', targetName = 'Demo VIDEM', targetPhone = demoPhoneInput || '573015568904';
   if (targetVal === 'manual') {
     email = document.getElementById('manualStremioUser').value.trim();
     password = document.getElementById('manualStremioPass').value.trim();
@@ -1306,7 +1311,7 @@ async function executeAutonomousLink() {
 
     const srvRes = await fetch(`${getApiBase()}/api/link-device`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, authKey })
+      body: JSON.stringify({ code, authKey, isDemo: isDemoAccount, phone: targetPhone })
     });
     const srvData = await srvRes.json();
     if (!srvData.success) throw new Error(srvData.error || 'No se pudo vincular el código');
@@ -1318,7 +1323,12 @@ async function executeAutonomousLink() {
       box.style.display = 'block';
       document.getElementById('telemetryTitle').textContent = `🎉 ¡TV (${code}) Vinculado con Éxito!`;
       document.getElementById('telemetryLatency').textContent = `Latencia: ${elapsed}`;
-      document.getElementById('telemetryDetail').innerHTML = `Sincronizado a <strong>${escapeHtml(targetName)}</strong> (<code>${escapeHtml(email)}</code>).`;
+      const autoCutNote = isDemoAccount
+        ? (demoPhoneInput
+          ? ` ⏱️ Auto-corte en 2h + envío de planes programado a +${escapeHtml(demoPhoneInput)}.`
+          : ` ⏱️ Auto-corte automático programado en 2 horas.`)
+        : '';
+      document.getElementById('telemetryDetail').innerHTML = `Sincronizado a <strong>${escapeHtml(targetName)}</strong> (<code>${escapeHtml(email)}</code>).${autoCutNote}`;
     }
     showToast(`🚀 Pantalla (${code}) enlazada en ${elapsed}`);
   } catch (err) {

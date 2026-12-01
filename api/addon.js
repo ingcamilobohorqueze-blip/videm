@@ -36,7 +36,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.8.0",
+  version: "1.8.1",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Búsqueda por Actor/Director, Subtítulos Sincronizados & Smart TV Friendly)",
   resources: [
@@ -59,6 +59,54 @@ const MANIFEST = {
     configurationRequired: false
   }
 };
+
+// Caché de tokens VIP autorizados en Supabase (crm_clients) — 0 ms de latencia y bloqueo inmediato de tokens no autorizados o vencidos
+let activeTokensCache = null;
+let activeTokensLastCheck = 0;
+const ACTIVE_TOKENS_TTL = 2 * 60 * 1000; // 2 minutos
+
+async function isClientTokenAuthorized(token) {
+  if (!token) return false;
+  const now = Date.now();
+  if (activeTokensCache && (now - activeTokensLastCheck) < ACTIVE_TOKENS_TTL) {
+    return activeTokensCache.has(token);
+  }
+  try {
+    const res = await new Promise((resolve) => {
+      const url = `${SUPABASE_URL}/rest/v1/crm_clients?select=rd_token,status`;
+      const req = https.get(url, {
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_KEY
+        }
+      }, (r) => {
+        let d = '';
+        r.on('data', c => d += c);
+        r.on('end', () => {
+          try { resolve(JSON.parse(d)); } catch (e) { resolve(null); }
+        });
+      });
+      req.on('error', () => resolve(null));
+      req.setTimeout(3500, () => { req.destroy(); resolve(null); });
+    });
+
+    if (Array.isArray(res) && res.length > 0) {
+      const nextSet = new Set();
+      for (const row of res) {
+        if (row.rd_token && /^activo$/i.test(String(row.status || '').trim())) {
+          nextSet.add(String(row.rd_token).trim());
+        }
+      }
+      activeTokensCache = nextSet;
+      activeTokensLastCheck = now;
+      return activeTokensCache.has(token);
+    }
+    // Fail-open solo si Supabase no respondió, para no afectar clientes pagos por caída temporal
+    return activeTokensCache ? activeTokensCache.has(token) : true;
+  } catch (e) {
+    return activeTokensCache ? activeTokensCache.has(token) : true;
+  }
+}
 
 async function isDemoActive() {
   const now = Date.now();
@@ -622,12 +670,18 @@ module.exports = async (req, res) => {
   }
 
   // 1.8. Endpoint de Subtítulos Sincronizados (/subtitles/:type/:id/:extra?.json)
-  // Garantiza subtítulos en Español (priorizando coincidencia exacta por videoHash/videoSize) en TODAS las pantallas
+  // Prioriza coincidencia exacta por videoHash + coincidencia de fuente (BluRay vs WEB-DL) y grupo de release para evitar desfases
   const subMatch = urlPath.match(/subtitles\/([^\/]+)\/([^\/]+)(?:\/(.+))?/) || rawUrl.match(/subtitles\/([^\/]+)\/([^\/]+)(?:\/(.+))?/);
   if (subMatch) {
     const type = subMatch[1];
     const rawSubId = subMatch[2].replace(/\.json$/i, '');
     const rawExtra = subMatch[3] ? subMatch[3].replace(/\.json$/i, '') : '';
+    // Reconstruir filename aunque Vercel haya separado los parámetros & en req.query
+    const extraFilename = decodeURIComponent(
+      (rawExtra.match(/filename=([^&]+)/i)?.[1]) ||
+      req.query?.filename ||
+      ''
+    ).toLowerCase();
     try {
       const resolvedId = (await resolveImdbIdIfNeeded(type, rawSubId)).replace(/\.json$/i, '');
       const hashUrl = rawExtra
@@ -640,10 +694,39 @@ module.exports = async (req, res) => {
         rawExtra ? fetchRawJson(baseUrl, 4500) : Promise.resolve(null)
       ]);
 
+      const hashSubUrls = new Set((resHash?.subtitles || []).map(s => s?.url).filter(Boolean));
       const combinedSubs = [
         ...(resHash?.subtitles || []),
         ...(resBase?.subtitles || [])
       ];
+
+      // Extraer características del archivo reproducido para emparejar el subtítulo más sincronizado (evitar BluRay 23.976 vs WEB-DL 24fps)
+      const videoIsBluray = /bluray|blu-ray|bdrip|brrip|remux/i.test(extraFilename);
+      const videoIsWeb = /web-dl|webdl|webrip|nf\.web|amzn|dsnp|atvp/i.test(extraFilename);
+      const videoRes = extraFilename.match(/(2160p|1080p|720p)/i)?.[1]?.toLowerCase() || '';
+      const releaseGroupMatch = extraFilename.replace(/\.(mkv|mp4|avi)$/i, '').match(/[-.]([a-z0-9]{2,14})$/i);
+      const videoGroup = releaseGroupMatch ? releaseGroupMatch[1].toLowerCase() : '';
+
+      const scoreSubSync = (sub) => {
+        let score = 0;
+        const subName = `${sub.subtitleFileName || ''} ${sub.movieReleaseName || ''}`.toLowerCase();
+        // 1. Coincidencia exacta por videoHash (sincronía al milisegundo)
+        if (sub.m === 'h' || (rawExtra && hashSubUrls.has(sub.url) && sub.m !== 'i')) score += 200;
+        // 2. Coincidencia de grupo de release (ej. QxR, SM737, YTS, RARBG, Criterion, FraMeSToR)
+        if (videoGroup && videoGroup.length >= 3 && subName.includes(videoGroup)) score += 65;
+        // 3. Coincidencia de fuente (BluRay vs WEB-DL) — clave contra desfase progresivo
+        const subIsBluray = /bluray|blu-ray|bdrip|brrip|remux/i.test(subName);
+        const subIsWeb = /web-dl|webdl|webrip|nf\.web|amzn|dsnp|atvp/i.test(subName);
+        if (videoIsBluray && subIsBluray) score += 40;
+        else if (videoIsWeb && subIsWeb) score += 40;
+        else if ((videoIsBluray && subIsWeb) || (videoIsWeb && subIsBluray)) score -= 25;
+        // 4. Coincidencia de resolución
+        if (videoRes && subName.includes(videoRes)) score += 15;
+        // 5. Preferir subtítulos en Español Latino para región LATAM y Castellano para España
+        if (region === 'es' && /esp|castellano|spain|es-es/i.test(subName)) score += 10;
+        if (region === 'latam' && /lat|latino|es-419|mex|arg/i.test(subName)) score += 10;
+        return score;
+      };
 
       const seenSubUrls = new Set();
       const spanishSubs = [];
@@ -654,14 +737,16 @@ module.exports = async (req, res) => {
         seenSubUrls.add(sub.url);
         const lang = String(sub.lang || '').toLowerCase();
         if (lang === 'spa' || lang === 'es' || lang === 'es-419' || lang === 'es-es' || lang.includes('spanish')) {
-          spanishSubs.push({ ...sub, lang: 'spa' });
+          spanishSubs.push({ sub: { ...sub, lang: 'spa' }, score: scoreSubSync(sub) });
         } else if (lang === 'eng' || lang === 'en') {
           englishSubs.push(sub);
         }
       }
 
-      // Devolver primero hasta 12 subtítulos en Español (hash exacto primero) + 2 en Inglés de respaldo
-      sendJson(200, { subtitles: [...spanishSubs.slice(0, 12), ...englishSubs.slice(0, 2)] });
+      spanishSubs.sort((a, b) => b.score - a.score);
+
+      // Devolver primero hasta 12 subtítulos en Español ordenados por máxima sincronización + 2 en Inglés de respaldo
+      sendJson(200, { subtitles: [...spanishSubs.slice(0, 12).map(x => x.sub), ...englishSubs.slice(0, 2)] });
     } catch (e) {
       sendJson(200, { subtitles: [] });
     }
@@ -688,6 +773,23 @@ module.exports = async (req, res) => {
               name: "⛔ VIDEM 4K",
               title: `🔒 PASE DEMO FINALIZADO\nTu prueba de cortesía ha terminado.\n💬 Escríbenos a WhatsApp (${waContact}) para activar tu Membresía VIP 4K.`,
               externalUrl: `https://wa.me/${waNum}?text=${encodeURIComponent('Hola VIDEM, quiero activar mi Membresía VIP 4K')}`
+            }
+          ]
+        });
+        return;
+      }
+    } else {
+      // SEGURIDAD ANTI-EVASIÓN: Validar que el token pertenece a un cliente VIP Activo en Supabase (crm_clients)
+      const authorized = await isClientTokenAuthorized(clientToken);
+      if (!authorized) {
+        const waContact = region === 'es' ? '+34 746 05 77 76' : '+57 301 556 8904';
+        const waNum = region === 'es' ? '34746057776' : '573015568904';
+        sendJson(200, {
+          streams: [
+            {
+              name: "🔒 VIDEM VIP",
+              title: `⛔ MEMBRESÍA VIDEM INACTIVA O NO AUTORIZADA\nTu acceso requiere una membresía VIDEM vigente.\n💬 Escríbenos a WhatsApp (${waContact}) o renueva en videm.tv para reactivar al instante.`,
+              externalUrl: `https://wa.me/${waNum}?text=${encodeURIComponent('Hola VIDEM, quiero renovar o activar mi Membresía VIP 4K')}`
             }
           ]
         });

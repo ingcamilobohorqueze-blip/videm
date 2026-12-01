@@ -251,10 +251,51 @@ module.exports = async (req, res) => {
       linkReq.end();
     });
 
+    // Si es activación de cuenta Demo (manual desde admin o vía bot): registrar sesión en demo_sessions
+    // para que cron-rotate-demo.js corte automáticamente a las 2 horas y envíe el mensaje de experiencia + planes por WhatsApp
+    let scheduledDemoSession = false;
+    if (isDemo !== false) {
+      try {
+        const cleanPhone = String(phone || '').replace(/[^0-9]/g, '') || DEMO_PHONE;
+        const now = new Date();
+        const end = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+        const sessionBody = JSON.stringify({
+          user_phone: cleanPhone,
+          tv_code: normalizedCode,
+          account_email: DEMO_EMAIL,
+          queue_position: 0,
+          scheduled_start: now.toISOString(),
+          scheduled_end: end.toISOString(),
+          status: 'active'
+        });
+        await new Promise((resolve) => {
+          const sReq = https.request(`${SUPABASE_URL}/rest/v1/demo_sessions`, {
+            method: 'POST',
+            headers: {
+              'apikey': SUPABASE_KEY,
+              'Authorization': 'Bearer ' + SUPABASE_KEY,
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(sessionBody)
+            }
+          }, (r) => {
+            r.resume();
+            scheduledDemoSession = r.statusCode >= 200 && r.statusCode < 300;
+            resolve();
+          });
+          sReq.on('error', resolve);
+          sReq.write(sessionBody);
+          sReq.end();
+        });
+      } catch (e) {
+        console.warn('schedule demo_sessions warning:', e.message);
+      }
+    }
+
     res.status(200).json({
       success: true,
       code: normalizedCode,
       demoCleanup,
+      scheduledDemoSession,
       message: 'Televisor enlazado con éxito a la cuenta VIDEM'
     });
   } catch (err) {

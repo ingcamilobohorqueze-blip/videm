@@ -36,7 +36,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.8.1",
+  version: "1.8.2",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Búsqueda por Actor/Director, Subtítulos Sincronizados & Smart TV Friendly)",
   resources: [
@@ -188,7 +188,8 @@ function queryJsonUrl(url, timeoutMs = 5500) {
   );
 }
 
-// Health-check relámpago (HEAD con seguimiento de 302) para descartar espejos caídos (403/404/502/HTML/JSON) antes de llegar al TV
+// Health-check relámpago (HEAD con seguimiento de 302) para descartar espejos confirmados como caídos (403/404/502/HTML/JSON)
+// sin descartar falsamente servidores válidos que solo tardan en responder HEAD o devuelven 405 Method Not Allowed
 function checkWebStreamAlive(url, timeoutMs = 2000, hops = 0) {
   return new Promise((resolve) => {
     try {
@@ -206,7 +207,9 @@ function checkWebStreamAlive(url, timeoutMs = 2000, hops = 0) {
           const nextUrl = loc.startsWith('http') ? loc : new URL(loc, url).href;
           return resolve(checkWebStreamAlive(nextUrl, timeoutMs, hops + 1));
         }
-        // Rechazar errores HTTP y páginas HTML/JSON de error disfrazadas de 200
+        // 405 = el servidor no soporta HEAD pero sí GET (no descartar)
+        if (code === 405) return resolve(true);
+        // Rechazar errores HTTP claros (403, 404, 410, 5xx) y páginas HTML/JSON de error
         if (code < 200 || code >= 400) return resolve(false);
         if (ct.includes('text/html') || ct.includes('application/json')) return resolve(false);
         resolve(true);
@@ -214,7 +217,8 @@ function checkWebStreamAlive(url, timeoutMs = 2000, hops = 0) {
       req.on('error', () => resolve(false));
       req.setTimeout(timeoutMs, () => {
         req.destroy();
-        resolve(false);
+        // Si es proxy /px/ de AddonLatam y solo tardó en HEAD, no descartar falsamente
+        resolve(/addonlatam\.duckdns\.org\/px\//i.test(url));
       });
       req.end();
     } catch (e) {
@@ -816,7 +820,7 @@ module.exports = async (req, res) => {
         const hasHardsubs = hasChineseHardsub || /(?:\bhc\b|hardsub|korsub|engsub|burned[\s._-]*sub)/i.test(lower);
 
         const isFromLatamWeb = (stream.name || '') === 'Addon Latam';
-        const isWebHlsM3u8 = /\.m3u8(\?|$)|vimeos\.net\/hls/i.test(streamUrl);
+        const isWebHlsM3u8 = (/\.m3u8(\?|$)|vimeos\.(net|zip)\/hls/i.test(streamUrl)) && !/addonlatam\.duckdns\.org\/px\//i.test(streamUrl);
         const isUnreliableWebMirror = isFromLatamWeb && isWebHlsM3u8;
         const isLatamWebCastellanoUrl = isFromLatamWeb && /[-_.]cast[-_.]/i.test(streamUrl);
 
@@ -1177,14 +1181,15 @@ module.exports = async (req, res) => {
       }
 
       // Si aún no hay copias verificadas en HD/4K (este aviso desaparece automáticamente en cuanto exista al menos 1 opción verificada)
+      // Usamos url de video corto de marca VIDEM en lugar de solo externalUrl para que TODOS los Smart TVs (LG, Samsung, Android TV) muestren siempre la tarjeta
       if (curated.length === 0) {
         const waContact = region === 'es' ? '+34 746 05 77 76' : '+57 301 556 8904';
         sendJson(200, {
           streams: [
             {
               name: "⏳ VIDEM • PRÓXIMAMENTE",
-              title: `🎬 ESTADO: PRÓXIMAMENTE EN ALTA DEFINICIÓN\nEste título aún está en cines o pendiente de lanzamiento digital oficial (evitamos grabaciones de cámara de baja calidad).\n✨ Aparecerá aquí automáticamente en los próximos días en cuanto se libere la versión oficial. Consultas: ${waContact}.`,
-              externalUrl: 'https://videm.tv/app'
+              title: `🎬 ESTADO: PRÓXIMAMENTE / SIN COPIA DIGITAL HD AÚN\nEste título aún está en cines, pendiente de lanzamiento digital oficial o sin copia verificada en alta definición.\n✨ Aparecerá aquí automáticamente en cuanto se libere la versión oficial. Consultas: ${waContact}.`,
+              url: 'https://videm.tv/assets/logo-reveal-laser-16x9-1080p.webm'
             }
           ]
         });

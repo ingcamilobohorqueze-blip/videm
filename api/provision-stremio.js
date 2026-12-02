@@ -131,8 +131,8 @@ module.exports = async (req, res) => {
       req.end();
     });
 
-    // 4. Purga de addons innecesarios/conflictivos (WatchHub pide cuenta de Netflix, Public Domain, Halloween, Torrentio duplicado)
-    //    e inyección del Stack Maestro VIDEM: VIDEM 4K Cinema (#1) + Streaming Catalogs (Netflix/Disney+/Prime/AppleTV+) + TMDB Español
+    // 4. Purga de addons innecesarios/conflictivos e inyección del Stack Maestro VIDEM:
+    //    Cinemeta (#0 para búsqueda principal por título) -> VIDEM 4K Cinema (#1: streams + búsqueda secundaria por Actor/Director)
     const purgeIds = new Set([
       'com.stremio.torrentio.addon',
       'tv.videm.cinema',
@@ -140,11 +140,17 @@ module.exports = async (req, res) => {
       'org.stremio.pubdomainmovies'
     ]);
     const cleanAddons = existingAddons.filter(a => !purgeIds.has(a.manifest?.id) && !/halloween/i.test(a.manifest?.name || ''));
-    cleanAddons.unshift({
+    const videmEntry = {
       transportUrl: manifestUrl,
       transportName: 'http',
       manifest: videmManifest
-    });
+    };
+    const cinemetaIdx = cleanAddons.findIndex(a => a.manifest?.id === 'com.linvo.cinemeta');
+    if (cinemetaIdx >= 0) {
+      cleanAddons.splice(cinemetaIdx + 1, 0, videmEntry);
+    } else {
+      cleanAddons.unshift(videmEntry);
+    }
 
     const streamingCatalogUrl = 'https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json';
     const tmdbLang = isSpain ? 'es-ES' : 'es-MX';

@@ -367,8 +367,12 @@ function buildCleanM3U(streams, format = config.streamOptions.defaultFormat, inc
         ppvStreams = [...liveVix, ...fixedVix];
       } else if (entry.dial === 904) {
         const fite247 = streamById.get(437271) || streamById.get(1387198);
+        const liveSoccer = streams
+          .filter(s => String(s.category_id) === '2436' && isLivePpvEvent(s.name))
+          .sort((a, b) => (/^LIVE\b/i.test(b.name || '') ? 1 : 0) - (/^LIVE\b/i.test(a.name || '') ? 1 : 0))
+          .slice(0, 20);
         const liveUsa = streams.filter(s => ['1592', '668', '2270'].includes(String(s.category_id)) && isLivePpvEvent(s.name)).slice(0, 15);
-        ppvStreams = [...(fite247 ? [fite247] : []), ...liveUsa];
+        ppvStreams = [...liveSoccer, ...(fite247 ? [fite247] : []), ...liveUsa];
       }
 
       ppvStreams.forEach((s) => {

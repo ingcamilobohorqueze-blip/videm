@@ -356,7 +356,16 @@ function buildCleanM3U(streams, format = config.streamOptions.defaultFormat, inc
     if (entry.dial >= 901 && entry.dial <= 904) {
       let ppvStreams = [];
       if (entry.dial === 901) {
-        ppvStreams = streams.filter(s => ['2460', '2028', '2202'].includes(String(s.category_id)) && isLivePpvEvent(s.name)).slice(0, 15);
+        const score901 = (name = '') => {
+          let sc = 0;
+          if (/^LIVE\b/i.test(name)) sc += 100;
+          if (/ESPAÑOL|ESPANOL|\(ESP\)|LALIGA|BARCELONA|REAL MADRID|ATL[EÉ]TICO|CHAMPIONS|LIBERTADORES|COLOMBIA/i.test(name)) sc += 50;
+          return sc;
+        };
+        ppvStreams = streams
+          .filter(s => ['2460', '2028', '2202'].includes(String(s.category_id)) && isLivePpvEvent(s.name))
+          .sort((a, b) => score901(b.name) - score901(a.name))
+          .slice(0, 25);
       } else if (entry.dial === 902) {
         ppvStreams = streams.filter(s => ['1520', '1521'].includes(String(s.category_id)) && isLivePpvEvent(s.name)).slice(0, 15);
       } else if (entry.dial === 903) {

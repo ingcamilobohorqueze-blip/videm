@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.0",
+  version: "1.9.1",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -271,8 +271,8 @@ function checkWebStreamAlive(url, timeoutMs = 2000, hops = 0) {
       req.on('error', () => resolve(false));
       req.setTimeout(timeoutMs, () => {
         req.destroy();
-        // Si es proxy /px/ de AddonLatam y solo tardó en HEAD, no descartar falsamente
-        resolve(/addonlatam\.duckdns\.org\/px\//i.test(url));
+        // Si tarda más de 2.5s en responder HEAD (ej. vibuxer.com colgado detrás de /px/), descartar para no entregar enlaces muertos
+        resolve(false);
       });
       req.end();
     } catch (e) {
@@ -1266,7 +1266,7 @@ module.exports = async (req, res) => {
           let webLatino = webLatinoRaw;
           if (nonPeerflixDebrid.length === 0 && webLatinoRaw.length > 0) {
             const toProbe = webLatinoRaw.slice(0, 8);
-            const probeResults = await Promise.all(toProbe.map(s => checkWebStreamAlive(s.url, 2000)));
+            const probeResults = await Promise.all(toProbe.map(s => checkWebStreamAlive(s.url, 2500)));
             const aliveWeb = toProbe.filter((_, idx) => probeResults[idx]);
             webLatino = aliveWeb.length > 0 ? aliveWeb : [];
           }

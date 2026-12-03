@@ -1,4 +1,5 @@
 const https = require('https');
+const { VIDEM_CATALOGS } = require('./addon');
 
 const SUPABASE_URL = 'https://crkkakwpiggnbuwqopsc.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNya2tha3dwaWdnbmJ1d3FvcHNjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzQzNTg3MSwiZXhwIjoyMTA5MDExODcxfQ.n4yTSUUIC4QL-_UKPJSs2qvPwCNJVoFcf-kbZqEpRo4';
@@ -7,9 +8,9 @@ const DEMO_EMAIL = 'vip.8294@videm.tv';
 
 const VIDEM_MANIFEST = {
   id: 'tv.videm.cinema',
-  version: '1.8.0',
+  version: '1.9.0',
   name: 'VIDEM 4K Cinema',
-  description: 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Búsqueda por Actor/Director, Subtítulos Sincronizados & Smart TV Friendly)',
+  description: 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)',
   resources: [
     'catalog',
     'stream',
@@ -18,10 +19,7 @@ const VIDEM_MANIFEST = {
   ],
   types: ['movie', 'series', 'anime'],
   idPrefixes: ['tt', 'kitsu', 'tmdb:'],
-  catalogs: [
-    { type: 'movie', id: 'videm-person-movies', name: '✦ VIDEM • Por Actor / Director', extra: [{ name: 'search', isRequired: true }] },
-    { type: 'series', id: 'videm-person-series', name: '✦ VIDEM • Por Actor / Director', extra: [{ name: 'search', isRequired: true }] }
-  ],
+  catalogs: VIDEM_CATALOGS,
   background: 'https://videm.tv/assets/images/hero-home-theater.jpeg',
   logo: 'https://videm.tv/assets/icons/icon-192.png',
   behaviorHints: { configurable: false, configurationRequired: false }
@@ -140,9 +138,9 @@ async function ensureDemoAddons(authKey, region = 'latam') {
       ? 'https://videm.tv/api/addon/es/manifest.json'
       : 'https://videm.tv/api/addon/manifest.json';
 
-    const hasVidem = existing.some((a, idx) => a.manifest?.id === 'tv.videm.cinema' && a.transportUrl === targetUrl && a.manifest?.version === '1.8.0' && idx === 0);
+    const hasVidem = existing.some((a, idx) => a.manifest?.id === 'tv.videm.cinema' && a.transportUrl === targetUrl && a.manifest?.version === '1.9.0' && idx === 0);
     if (!hasVidem) {
-      const clean = existing.filter(a => a.manifest?.id !== 'tv.videm.cinema');
+      const clean = existing.filter(a => a.manifest?.id !== 'tv.videm.cinema' && a.manifest?.id !== 'pw.ers.netflix-catalog' && a.manifest?.id !== 'org.stremio.watchhub');
       clean.unshift({
         transportUrl: targetUrl,
         transportName: 'http',

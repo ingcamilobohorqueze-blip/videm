@@ -1,4 +1,5 @@
 const https = require('https');
+const { VIDEM_CATALOGS } = require('./addon');
 
 function fetchManifestJson(url, timeoutMs = 4500) {
   return new Promise((resolve) => {
@@ -88,11 +89,11 @@ module.exports = async (req, res) => {
     const manifestUrl = `https://videm.tv/api/addon/${encodeURIComponent(tokenPath)}/manifest.json`;
     const videmManifest = {
       id: 'tv.videm.cinema',
-      version: '1.8.0',
+      version: '1.9.0',
       name: isSpain ? 'VIDEM 4K Cinema (España)' : 'VIDEM 4K Cinema',
       description: isSpain
-        ? 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Castellano, Búsqueda por Actor/Director, VOSE & Subtítulos Sincronizados)'
-        : 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Búsqueda por Actor/Director, Subtítulos Sincronizados & Smart TV Friendly)',
+        ? 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Castellano, Búsqueda por Actor/Director & Subtítulos Sincronizados)'
+        : 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)',
       resources: [
         'catalog',
         'stream',
@@ -101,10 +102,7 @@ module.exports = async (req, res) => {
       ],
       types: ['movie', 'series', 'anime'],
       idPrefixes: ['tt', 'kitsu', 'tmdb:'],
-      catalogs: [
-        { type: 'movie', id: 'videm-person-movies', name: '✦ VIDEM • Por Actor / Director', extra: [{ name: 'search', isRequired: true }] },
-        { type: 'series', id: 'videm-person-series', name: '✦ VIDEM • Por Actor / Director', extra: [{ name: 'search', isRequired: true }] }
-      ],
+      catalogs: VIDEM_CATALOGS,
       background: 'https://videm.tv/assets/images/hero-home-theater.jpeg',
       logo: 'https://videm.tv/assets/icons/icon-192.png',
       behaviorHints: { configurable: false, configurationRequired: false }
@@ -131,13 +129,14 @@ module.exports = async (req, res) => {
       req.end();
     });
 
-    // 4. Purga de addons innecesarios/conflictivos e inyección del Stack Maestro VIDEM:
-    //    Cinemeta (#0 para búsqueda principal por título) -> VIDEM 4K Cinema (#1: streams + búsqueda secundaria por Actor/Director)
+    // 4. Purga de addons innecesarios/conflictivos (WatchHub, Public Domain, Halloween, Streaming Catalogs reemplazado por VIDEM v1.9.0)
+    //    e inyección del Stack Maestro VIDEM: Cinemeta (#0) -> VIDEM 4K Cinema v1.9.0 (#1: 11 plataformas + Actor/Director) + TMDB Español
     const purgeIds = new Set([
       'com.stremio.torrentio.addon',
       'tv.videm.cinema',
       'org.stremio.watchhub',
-      'org.stremio.pubdomainmovies'
+      'org.stremio.pubdomainmovies',
+      'pw.ers.netflix-catalog'
     ]);
     const cleanAddons = existingAddons.filter(a => !purgeIds.has(a.manifest?.id) && !/halloween/i.test(a.manifest?.name || ''));
     const videmEntry = {
@@ -152,23 +151,15 @@ module.exports = async (req, res) => {
       cleanAddons.unshift(videmEntry);
     }
 
-    const streamingCatalogUrl = 'https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/manifest.json';
     const tmdbLang = isSpain ? 'es-ES' : 'es-MX';
     const tmdbUrl = `https://tmdb.elfhosted.com/${encodeURIComponent(JSON.stringify({ language: tmdbLang }))}/manifest.json`;
-
-    const hasStreamingCat = cleanAddons.some(a => a.manifest?.id === 'pw.ers.netflix-catalog');
     const hasTmdb = cleanAddons.some(a => a.manifest?.id === 'tmdb-addon');
 
-    const [streamingManifest, tmdbManifest] = await Promise.all([
-      hasStreamingCat ? Promise.resolve(null) : fetchManifestJson(streamingCatalogUrl),
-      hasTmdb ? Promise.resolve(null) : fetchManifestJson(tmdbUrl)
-    ]);
-
-    if (streamingManifest) {
-      cleanAddons.push({ transportUrl: streamingCatalogUrl, transportName: 'http', manifest: streamingManifest });
-    }
-    if (tmdbManifest) {
-      cleanAddons.push({ transportUrl: tmdbUrl, transportName: 'http', manifest: tmdbManifest });
+    if (!hasTmdb) {
+      const tmdbManifest = await fetchManifestJson(tmdbUrl);
+      if (tmdbManifest) {
+        cleanAddons.push({ transportUrl: tmdbUrl, transportName: 'http', manifest: tmdbManifest });
+      }
     }
 
     // 5. AddonCollectionSet

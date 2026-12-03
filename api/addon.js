@@ -18,6 +18,40 @@ const MOVIE_META_CACHE_TTL = 24 * 60 * 60 * 1000;
 const TMDB_API_KEY = '8265bd1679663a7ea12ac168da84d2e8';
 const personSearchCache = new Map(); // Caché de 6h para búsquedas por Actor/Director
 const PERSON_CACHE_TTL = 6 * 60 * 60 * 1000;
+const platformCatalogCache = new Map(); // Caché de 30 min para catálogos por plataforma/género/página
+const PLATFORM_CACHE_TTL = 30 * 60 * 1000;
+
+const VIDEM_GENRES_LIST = [
+  'Tendencias',
+  'Mejor Calificadas ⭐',
+  'Acción',
+  'Comedia',
+  'Terror',
+  'Drama',
+  'Ciencia Ficción',
+  'Animación',
+  'Suspenso',
+  'Romance',
+  'Familia',
+  'Documental'
+];
+
+// 11 Plataformas globales VIDEM:
+// - Las 5 principales (home: true) aparecen en Home y en Explorar
+// - Las 6 especializadas (home: false) aparecen SOLO en Explorar para no saturar el Home
+const VIDEM_PLATFORMS = [
+  { id: 'netflix', name: 'Netflix', providers: '8', watchRegion: 'auto', home: true },
+  { id: 'disney', name: 'Disney+', providers: '337', watchRegion: 'auto', home: true },
+  { id: 'prime', name: 'Prime Video', providers: '119|9', watchRegion: 'auto', home: true },
+  { id: 'max', name: 'Max / HBO', providers: '1899|384', watchRegion: 'auto', home: true },
+  { id: 'apple', name: 'Apple TV+', providers: '350', watchRegion: 'auto', home: true },
+  { id: 'paramount', name: 'Paramount+', providers: '531', watchRegion: 'auto', home: false },
+  { id: 'hulu', name: 'Hulu', providers: '15', watchRegion: 'US', home: false },
+  { id: 'crunchyroll', name: 'Crunchyroll', providers: '283', watchRegion: 'US', home: false },
+  { id: 'peacock', name: 'Peacock', providers: '386|387', watchRegion: 'US', home: false },
+  { id: 'starz', name: 'Starz / MGM+', providers: '43|34|583|636', watchRegion: 'US', home: false },
+  { id: 'filmin', name: 'Filmin / SkyShowtime', providers: '63|1773', watchRegion: 'ES', home: false }
+];
 
 const VIDEM_CATALOGS = [
   {
@@ -31,14 +65,34 @@ const VIDEM_CATALOGS = [
     id: "videm-person-series",
     name: "✦ VIDEM • Por Actor / Director",
     extra: [{ name: "search", isRequired: true }]
-  }
+  },
+  ...VIDEM_PLATFORMS.flatMap(p => ([
+    {
+      type: "movie",
+      id: `videm-plat-${p.id}`,
+      name: p.name,
+      extra: [
+        { name: "genre", options: VIDEM_GENRES_LIST, isRequired: !p.home },
+        { name: "skip" }
+      ]
+    },
+    {
+      type: "series",
+      id: `videm-plat-${p.id}`,
+      name: p.name,
+      extra: [
+        { name: "genre", options: VIDEM_GENRES_LIST, isRequired: !p.home },
+        { name: "skip" }
+      ]
+    }
+  ]))
 ];
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.8.2",
+  version: "1.9.0",
   name: "VIDEM 4K Cinema",
-  description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (Audio Latino, Búsqueda por Actor/Director, Subtítulos Sincronizados & Smart TV Friendly)",
+  description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
     "catalog",
     "stream",
@@ -243,7 +297,7 @@ async function resolveImdbIdIfNeeded(type, rawId) {
     if (imdbId && imdbId.startsWith('tt')) {
       return `${imdbId}${suffix}.json`;
     }
-  } catch (e) {}
+  } catch (e) { }
   return rawId;
 }
 
@@ -522,12 +576,87 @@ module.exports = async (req, res) => {
     return;
   }
 
-  // 1.2. Endpoint de Catálogo / Búsqueda por Actor o Director (/catalog/:type/:id/search=:query.json)
+  // 1.2. Endpoint de Catálogos VIDEM:
+  //   A) Catálogos por Plataforma (11 plataformas con filtro de Género + Scroll Infinito via skip)
+  //   B) Búsqueda inteligente por Actor o Director (/catalog/:type/videm-person-*/search=:query.json)
   const catalogMatch = urlPath.match(/catalog\/([^\/]+)\/([^\/]+)(?:\/(.+))?/) || rawUrl.match(/catalog\/([^\/]+)\/([^\/]+)(?:\/(.+))?/);
   if (catalogMatch) {
     const type = catalogMatch[1];
     const catalogId = catalogMatch[2].replace(/\.json$/i, '');
     const extraRaw = (catalogMatch[3] || '').replace(/\.json$/i, '');
+    const tmdbLang = region === 'es' ? 'es-ES' : 'es-MX';
+
+    // A) CATÁLOGOS POR PLATAFORMA (Netflix, Disney+, Prime, Max/HBO, Apple TV+, Paramount+, Hulu, Crunchyroll, Peacock, Starz/MGM+, Filmin/SkyShowtime)
+    if (catalogId.startsWith('videm-plat-')) {
+      const platSlug = catalogId.replace('videm-plat-', '');
+      const plat = VIDEM_PLATFORMS.find(p => p.id === platSlug);
+      if (!plat) {
+        sendJson(200, { metas: [] });
+        return;
+      }
+
+      const genreMatch = extraRaw.match(/genre=([^&]+)/i);
+      const skipMatch = extraRaw.match(/skip=(\d+)/i);
+      const genreName = genreMatch ? decodeURIComponent(genreMatch[1]).trim() : (req.query?.genre || 'Tendencias');
+      const skip = parseInt(skipMatch ? skipMatch[1] : (req.query?.skip || '0'), 10) || 0;
+      const page = Math.floor(skip / 20) + 1;
+      const watchRegion = plat.watchRegion === 'auto' ? (region === 'es' ? 'ES' : 'CO') : plat.watchRegion;
+
+      const cacheKey = `plat:${type}:${platSlug}:${watchRegion}:${tmdbLang}:${genreName}:${page}`;
+      const hit = platformCatalogCache.get(cacheKey);
+      if (hit && Date.now() - hit.ts < PLATFORM_CACHE_TTL) {
+        sendJson(200, { metas: hit.metas });
+        return;
+      }
+
+      try {
+        const tmdbType = type === 'series' ? 'tv' : 'movie';
+        const genreMapMovie = {
+          'Acción': '28', 'Comedia': '35', 'Terror': '27', 'Drama': '18',
+          'Ciencia Ficción': '878', 'Animación': '16', 'Suspenso': '53',
+          'Romance': '10749', 'Familia': '10751', 'Documental': '99'
+        };
+        const genreMapSeries = {
+          'Acción': '10759', 'Comedia': '35', 'Terror': '9648', 'Drama': '18',
+          'Ciencia Ficción': '10765', 'Animación': '16', 'Suspenso': '80',
+          'Romance': '10749', 'Familia': '10751', 'Documental': '99'
+        };
+        const genreId = (tmdbType === 'tv' ? genreMapSeries : genreMapMovie)[genreName] || '';
+        const isTopRated = /mejor calificadas/i.test(genreName);
+        const sortBy = isTopRated ? 'vote_average.desc&vote_count.gte=200' : 'popularity.desc';
+
+        const discoverUrl = `https://api.themoviedb.org/3/discover/${tmdbType}?api_key=${TMDB_API_KEY}&language=${tmdbLang}&watch_region=${watchRegion}&with_watch_providers=${encodeURIComponent(plat.providers)}&sort_by=${sortBy}&page=${page}&include_adult=false${genreId ? `&with_genres=${genreId}` : ''}`;
+        const data = await fetchRawJson(discoverUrl, 4500);
+        const results = (data?.results || []).filter(item => item && item.id && item.poster_path);
+
+        const metas = results.map(item => {
+          const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+          return {
+            id: `tmdb:${item.id}`,
+            type,
+            name: item.title || item.name || item.original_title || item.original_name || '',
+            poster: `https://image.tmdb.org/t/p/w500${item.poster_path}`,
+            ...(item.backdrop_path ? { background: `https://image.tmdb.org/t/p/w1280${item.backdrop_path}` } : {}),
+            ...(year ? { releaseInfo: year } : {}),
+            ...(item.vote_average ? { imdbRating: Number(item.vote_average).toFixed(1) } : {}),
+            description: item.overview || `${plat.name} • Catálogo VIP VIDEM`
+          };
+        });
+
+        platformCatalogCache.set(cacheKey, { ts: Date.now(), metas });
+        if (platformCatalogCache.size > 300) {
+          const firstKey = platformCatalogCache.keys().next().value;
+          platformCatalogCache.delete(firstKey);
+        }
+
+        sendJson(200, { metas });
+      } catch (e) {
+        sendJson(200, { metas: [] });
+      }
+      return;
+    }
+
+    // B) BÚSQUEDA POR ACTOR / DIRECTOR
     const searchMatch = extraRaw.match(/search=([^&]+)/i);
     const query = searchMatch ? decodeURIComponent(searchMatch[1]).trim() : '';
 
@@ -536,7 +665,6 @@ module.exports = async (req, res) => {
       return;
     }
 
-    const tmdbLang = region === 'es' ? 'es-ES' : 'es-MX';
     const cacheKey = `${type}:${tmdbLang}:${query.toLowerCase()}`;
     const cached = personSearchCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < PERSON_CACHE_TTL) {
@@ -1208,3 +1336,6 @@ module.exports = async (req, res) => {
   // Ruta por defecto si entra al root del addon
   sendJson(200, MANIFEST);
 };
+
+module.exports.MANIFEST = MANIFEST;
+module.exports.VIDEM_CATALOGS = VIDEM_CATALOGS;

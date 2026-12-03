@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.2",
+  version: "1.9.3",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -312,24 +312,24 @@ function buildCometConfigBase64(token, region = 'latam') {
   return Buffer.from(JSON.stringify(cometConfigObj)).toString('base64');
 }
 
-async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam') {
+async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', isDemo = false) {
   const token = rdToken || DEMO_RD_TOKEN;
   const id = await resolveImdbIdIfNeeded(type, rawId);
   const cometB64 = buildCometConfigBase64(token, region);
 
-  // 1. Torrentio Prioritario según región (Solo enlaces 100% en caché instantáneo RD+ para evitar enlaces que no cargan)
-  const urlTorrentioPrimary = region === 'es'
+  // 1. Torrentio Prioritario según región (En Demo Universal consultamos Latino + Castellano en paralelo)
+  const urlTorrentioPrimary = (!isDemo && region === 'es')
     ? `https://torrentio.strem.fun/language=spanish,latino%7Cqualityfilter=cam,scr%7Cdebridoptions=nodownloadlinks%7Crealdebrid=${token}/stream/${type}/${id}`
     : `https://torrentio.strem.fun/language=latino%7Cqualityfilter=cam,scr%7Cdebridoptions=nodownloadlinks%7Crealdebrid=${token}/stream/${type}/${id}`;
 
   // 2. Torrentio Global / Multi-Audio / Remux 4K + respaldo hispano
-  const urlTorrentioSecondary = region === 'es'
+  const urlTorrentioSecondary = (!isDemo && region === 'es')
     ? `https://torrentio.strem.fun/qualityfilter=cam,scr%7Cdebridoptions=nodownloadlinks%7Crealdebrid=${token}/stream/${type}/${id}`
-    : `https://torrentio.strem.fun/language=latino,spanish%7Cqualityfilter=cam,scr%7Cdebridoptions=nodownloadlinks%7Crealdebrid=${token}/stream/${type}/${id}`;
+    : `https://torrentio.strem.fun/language=spanish,latino%7Cqualityfilter=cam,scr%7Cdebridoptions=nodownloadlinks%7Crealdebrid=${token}/stream/${type}/${id}`;
 
-  // 3. Peerflix RD: En LATAM solo consultamos es-419 (evita inundar con trackers españoles Sinsitio/Zonapelis); en España consultamos es-ES,es-419
-  const urlPeerflix = region === 'es'
-    ? `https://addon.peerflix.mov/language=es-ES,es-419%7Crealdebrid=${token}/stream/${type}/${id}`
+  // 3. Peerflix RD: En Demo Universal o España consultamos es-419,es-ES; en LATAM VIP solo es-419
+  const urlPeerflix = (isDemo || region === 'es')
+    ? `https://addon.peerflix.mov/language=es-419,es-ES%7Crealdebrid=${token}/stream/${type}/${id}`
     : `https://addon.peerflix.mov/language=es-419%7Crealdebrid=${token}/stream/${type}/${id}`;
 
   // 4. Comet RD / DMM (Debrid Media Manager & StremThru: ideal para K-Dramas Netflix Multi-Audio y Remux Asiático)
@@ -387,8 +387,8 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam') {
     queryJsonUrl(urlPeerflix, 4000),
     queryJsonUrl(urlCometDmm, 5200),
     queryJsonUrl(urlTorrentsDb, 3800),
-    region === 'latam' ? queryAddonLatamCached() : Promise.resolve({ streams: [] }),
-    region === 'latam' ? queryJsonUrl(urlTorrentioGlobal, 4000) : Promise.resolve({ streams: [] }),
+    (isDemo || region === 'latam') ? queryAddonLatamCached() : Promise.resolve({ streams: [] }),
+    (isDemo || region === 'latam') ? queryJsonUrl(urlTorrentioGlobal, 4000) : Promise.resolve({ streams: [] }),
     queryMovieMetaCached()
   ]);
 
@@ -931,7 +931,7 @@ module.exports = async (req, res) => {
 
     // SI ES CLIENTE VIP O DEMO ACTIVA: Resolver en Multi-Engine con perfil regional (LATAM vs ESPAÑA)
     try {
-      const rawStreams = await fetchMultiEngineStreams(type, id, clientToken, region);
+      const rawStreams = await fetchMultiEngineStreams(type, id, clientToken, region, isDemo);
 
       function detectLanguageAndBadge(stream) {
         const displayTitle = stream.title || stream.description || '';
@@ -1061,10 +1061,10 @@ module.exports = async (req, res) => {
           bucket = 'original';
           customNote = '💬 Versión Original con Subtítulos en Español (VOSE)';
         } else if (isCastellano) {
-          langTag = region === 'es' ? '🇪🇸 CASTELLANO' : '⚠️ AUDIO ESPAÑA';
-          priority = region === 'es' ? 300 : 75;
+          langTag = (isDemo || region === 'es') ? '🇪🇸 CASTELLANO' : '⚠️ AUDIO ESPAÑA';
+          priority = (isDemo || region === 'es') ? 300 : 75;
           bucket = 'spain';
-          customNote = region === 'es'
+          customNote = (isDemo || region === 'es')
             ? '🇪🇸 Audio en Castellano (España)'
             : '⚠️ Doblaje Español de España (Castellano Ibérico)';
           if (/the grandmaster/i.test(lower)) {
@@ -1244,7 +1244,33 @@ module.exports = async (req, res) => {
       }
 
       let curated = [];
-      if (region === 'es') {
+      if (isDemo) {
+        // MODO DEMO UNIVERSAL: 2 Audio Latino + 2 Castellano (España) + 1 Original Subtitulada
+        // Sirve automáticamente para clientes latinos (CO/US/ES) y españoles sin cambiar la configuración de la Demo
+        const debridLatino = latinoList.filter(s => (s.name || '').indexOf('(WEB)') === -1);
+        const webLatinoRaw = latinoList.filter(s => (s.name || '').indexOf('(WEB)') !== -1);
+        const nonPeerflixDebrid = debridLatino.filter(s => !/addon\.peerflix\.mov/i.test(s.url || ''));
+        const peerflixDebrid = debridLatino.filter(s => /addon\.peerflix\.mov/i.test(s.url || ''));
+
+        let webLatino = webLatinoRaw;
+        if (nonPeerflixDebrid.length === 0 && webLatinoRaw.length > 0) {
+          const toProbe = webLatinoRaw.slice(0, 6);
+          const probeResults = await Promise.all(toProbe.map(s => checkWebStreamAlive(s.url, 2500)));
+          const aliveWeb = toProbe.filter((_, idx) => probeResults[idx]);
+          webLatino = aliveWeb.length > 0 ? aliveWeb : [];
+        }
+
+        const pickedLatino = nonPeerflixDebrid.length > 0
+          ? [...pickDiverseResolutions(nonPeerflixDebrid, 2)]
+          : (peerflixDebrid.length > 0
+            ? [...peerflixDebrid.slice(0, 1), ...webLatino.slice(0, 1)]
+            : [...webLatino.slice(0, 2)]);
+        const pickedSpain = pickDiverseResolutions(spainList, 2);
+        const origSlots = Math.max(1, 5 - pickedLatino.length - pickedSpain.length);
+        const pickedOrig = pickDiverseResolutions(originalList, origSlots);
+
+        curated = [...pickedLatino, ...pickedSpain, ...pickedOrig];
+      } else if (region === 'es') {
         // Perfil España: Hasta 3 en Castellano + 2 en VOSE Original
         curated = [
           ...pickDiverseResolutions(spainList, 3),

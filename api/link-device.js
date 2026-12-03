@@ -133,10 +133,8 @@ async function ensureDemoAddons(authKey, region = 'latam') {
       req.end();
     });
 
-    const isSpain = region === 'es';
-    const targetUrl = isSpain
-      ? 'https://videm.tv/api/addon/es/manifest.json'
-      : 'https://videm.tv/api/addon/manifest.json';
+    // La cuenta Demo usa siempre el perfil Demo Universal (/api/addon/manifest.json: 2 Latino + 2 Castellano + 1 Original)
+    const targetUrl = 'https://videm.tv/api/addon/manifest.json';
 
     const hasVidem = existing.some((a, idx) => a.manifest?.id === 'tv.videm.cinema' && a.transportUrl === targetUrl && a.manifest?.version === '1.9.0' && idx === 0);
     if (!hasVidem) {
@@ -144,9 +142,7 @@ async function ensureDemoAddons(authKey, region = 'latam') {
       clean.unshift({
         transportUrl: targetUrl,
         transportName: 'http',
-        manifest: isSpain
-          ? { ...VIDEM_MANIFEST, name: 'VIDEM 4K Cinema (España)' }
-          : VIDEM_MANIFEST
+        manifest: VIDEM_MANIFEST
       });
 
       await new Promise((resolve) => {

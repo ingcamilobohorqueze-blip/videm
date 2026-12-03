@@ -1,0 +1,129 @@
+{
+  "name": "IPTV - Cartelera Deportiva VIP Diaria (10:00 AM)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      },
+      "id": "schedule-cartelera-10am",
+      "name": "Todos los días 10:00 AM (CO)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://videm.tv/api/trex?cartelera=json&refresh=1",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "http-cartelera-vip",
+      "name": "Escanear Cartelera VIP y Optimizar Dial 900",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-has-events",
+              "leftValue": "={{ $json.totalEvents }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-events-today",
+      "name": "¿Hay Eventos VIP Hoy?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://evolution-api-production-8353.up.railway.app/message/sendText/{{ $json.whatsappInstance || 'VidemProd' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "levanna-wa-key-2024"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ number: '573103311543', text: $json.whatsappSummary }) }}"
+      },
+      "id": "wa-send-cartelera",
+      "name": "Enviar Cartelera VIP por WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "onError": "continueRegularOutput",
+      "position": [980, 220]
+    }
+  ],
+  "connections": {
+    "Todos los días 10:00 AM (CO)": {
+      "main": [
+        [
+          {
+            "node": "Escanear Cartelera VIP y Optimizar Dial 900",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escanear Cartelera VIP y Optimizar Dial 900": {
+      "main": [
+        [
+          {
+            "node": "¿Hay Eventos VIP Hoy?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay Eventos VIP Hoy?": {
+      "main": [
+        [
+          {
+            "node": "Enviar Cartelera VIP por WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota"
+  }
+}

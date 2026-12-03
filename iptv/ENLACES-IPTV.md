@@ -50,12 +50,14 @@ Esta única URL descomprimida sirve **al mismo tiempo para la lista de TREX y pa
 
 ---
 
-## 4. 🤖 Endpoint de Auditoría y Auto-Curación (Para n8n / Monitoreo)
-Verifica en vivo qué canales de TREX o de Colombia están activos y cuáles entraron en *failover* automático:
-
-* **URL de Diagnóstico JSON (Para flujo programado en n8n):**
+## 4. 🤖 Endpoints de Automatización (n8n: Auto-Healer & Cartelera VIP Diaria)
+* **URL de Cartelera Deportiva VIP de Hoy (Flujo n8n 10:00 AM — Fútbol Europeo, Liga BetPlay, Selección Colombia, Libertadores, UFC, Boxeo, BKFC y F1):**
   ```text
-  https://videm.tv/api/trex?audit=json
+  https://videm.tv/api/trex?cartelera=json&refresh=1
+  ```
+* **URL de Auditoría y Auto-Curación JSON (Flujo n8n 4:00 AM / 4:00 PM):**
+  ```text
+  https://videm.tv/api/trex?audit=json&refresh=1
   ```
 
 ---

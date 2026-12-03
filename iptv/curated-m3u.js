@@ -12,6 +12,7 @@ const http = require('http');
 const https = require('https');
 const zlib = require('zlib');
 const config = require('./config');
+const sportsRadar = require('./sports-radar');
 
 const { host: TREX_HOST, port: TREX_PORT, username: TREX_USER, password: TREX_PASS } = config.credentials;
 
@@ -350,6 +351,18 @@ function buildCleanM3U(streams, format = config.streamOptions.defaultFormat, inc
     m3u += `${streamUrl}\n\n`;
   };
 
+  // 0. Inyectar arriba del todo la Cartelera Deportiva VIP de Hoy (Dial 900)
+  // Fútbol Colombiano, Selección, Libertadores, Fútbol Europeo Top, UFC, Boxeo, BKFC y F1
+  const vipToday = sportsRadar.detectVipEvents(streams, 12);
+  vipToday.forEach((ev) => {
+    const badge = ev.isLive ? '🔴 EN VIVO' : '🕒 HOY';
+    const langTag = ev.isSpanish ? ' [ESP]' : '';
+    appendChannel(ev.primaryStream, `${ev.pillarEmoji} ${badge} | ${ev.title}${langTag}`, '🔥 Cartelera VIP de Hoy', 900);
+    if (ev.backupStream) {
+      appendChannel(ev.backupStream, `${ev.pillarEmoji} ${badge} | ${ev.title} [Respaldo]`, '🔥 Cartelera VIP de Hoy', 900);
+    }
+  });
+
   for (const entry of entries) {
     const tdtDirectList = config.tdtDirectByDial && config.tdtDirectByDial[entry.dial];
 
@@ -445,6 +458,34 @@ function buildCleanM3U(streams, format = config.streamOptions.defaultFormat, inc
   return m3u;
 }
 
+function detectActiveWhatsAppInstance() {
+  return new Promise((resolve) => {
+    const r = https.get('https://evolution-api-production-8353.up.railway.app/instance/fetchInstances', {
+      headers: { 'apikey': 'levanna-wa-key-2024' },
+      timeout: 2500
+    }, (resp) => {
+      let body = '';
+      resp.on('data', c => body += c);
+      resp.on('end', () => {
+        try {
+          const list = JSON.parse(body);
+          const openNames = new Set(
+            (Array.isArray(list) ? list : [])
+              .filter(i => (i.connectionStatus || i.instance?.status) === 'open')
+              .map(i => i.name || i.instance?.instanceName)
+          );
+          for (const pref of ['VidemProd', 'LevannaMain', 'VidemEsp']) {
+            if (openNames.has(pref)) return resolve(pref);
+          }
+        } catch (e) {}
+        resolve('VidemProd');
+      });
+    });
+    r.on('error', () => resolve('VidemProd'));
+    r.on('timeout', () => { r.destroy(); resolve('VidemProd'); });
+  });
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
 
@@ -454,6 +495,54 @@ module.exports = async (req, res) => {
   if (reqUrl.includes('lista=co')) {
     const tvCoHandler = require('./tv-co');
     return tvCoHandler(req, res);
+  }
+
+  // 1B. Endpoint Cartelera Deportiva VIP Diaria (10:00 AM n8n + Dial 900): /api/trex?cartelera=json
+  if (reqUrl.includes('cartelera=json')) {
+    try {
+      const startTime = Date.now();
+      const [streams, whatsappInstance] = await Promise.all([
+        sportsRadar.fetchVipEventStreamsFast(),
+        detectActiveWhatsAppInstance()
+      ]);
+
+      const events = await sportsRadar.optimizeAndVerifyVipEvents(streams, 12);
+      const whatsappSummary = sportsRadar.buildWhatsAppCartelera(events);
+
+      if (reqUrl.includes('refresh=1')) {
+        cachedM3UByKey = {};
+        lastFetchTime = 0;
+      }
+
+      const payload = JSON.stringify({
+        success: true,
+        elapsedMs: Date.now() - startTime,
+        timestamp: new Date().toISOString(),
+        totalEvents: events.length,
+        whatsappInstance,
+        events: events.map(e => ({
+          category: e.pillarLabel,
+          emoji: e.pillarEmoji,
+          title: e.title,
+          isLive: e.isLive,
+          isSpanish: e.isSpanish,
+          verifiedLive: e.verifiedLive,
+          dialInjected: 900,
+          suggestedDials: e.suggestedDials,
+          primaryStreamId: e.primaryStream.stream_id,
+          backupStreamId: e.backupStream ? e.backupStream.stream_id : null
+        })),
+        whatsappSummary
+      }, null, 2);
+
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      if (res.status && res.send) return res.status(200).send(payload);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(payload);
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({ success: false, error: e.message }));
+    }
   }
 
   // 2. Endpoint Auto-Healer & Auditoría JSON ultrarrápida (<2.5s) para n8n: /api/trex?audit=json

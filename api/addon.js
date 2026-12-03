@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.1",
+  version: "1.9.2",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1170,9 +1170,9 @@ module.exports = async (req, res) => {
         if (isInstantCached) priority += 15;
         if (/addon\.peerflix\.mov/i.test(streamUrl)) priority -= 12; // Peerflix no verifica DMCA en RD (evitar pantalla "Fichero borrado")
         if (isFromLatamWeb) {
-          // Priorizar CDNs estables (Cloudflare Workers / Google Drive Index / cdn.vids.st) sobre /redirect/ que suelen cortarse
-          if (/workers\.dev|cdn\.vids\.st/i.test(streamUrl)) priority += 35;
-          else if (/addonlatam\.duckdns\.org\/px\/|pluto\.tv/i.test(streamUrl)) priority += 15;
+          // Priorizar MP4/MKV directos estables (workers.dev, cdn.vids.st, vidcache.net, sendvid) sobre proxies /px/ (vibuxer/StreamWish)
+          if (/workers\.dev|cdn\.vids\.st|vidcache\.net|sendvid\.com/i.test(streamUrl)) priority += 35;
+          else if (/addonlatam\.duckdns\.org\/px\/|pluto\.tv/i.test(streamUrl)) priority += 12;
         }
         if (isLatamWebUnconfirmed) priority -= 25;
 

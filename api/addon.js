@@ -1249,13 +1249,17 @@ module.exports = async (req, res) => {
         }
         if (isLatamWebUnconfirmed) priority -= 25;
 
-        // Añadir indicador transparente cuando el archivo es Remux/exigente o cuando es alta compatibilidad
+        // Añadir indicador transparente cuando el archivo es Remux/exigente, redirect web externo o alta compatibilidad
+        const isLatamWebRedirect = isFromLatamWeb && /addonlatam\.duckdns\.org\/(redirect|px)\//i.test(streamUrl);
         let compatTag = '';
         if (isRemux || isDtsOrTrueHdOnly || isHeavyFile) {
           compatTag = ' • CINE PURO';
           customNote = `${customNote ? customNote + '\n' : ''}💎 Alto Bitrate / Remux (Ideal para Fire TV 4K, TV Box, Apple TV o PC; en Smart TVs LG/Samsung prueba la opción Calidad Media si no abre)`;
         } else if (isAv1) {
           customNote = `${customNote ? customNote + '\n' : ''}ℹ️ Códec AV1 (Requiere TV moderno o TV Box/PC)`;
+        } else if (isLatamWebRedirect) {
+          compatTag = ' • TV BOX / PC';
+          customNote = `${customNote ? customNote + '\n' : ''}ℹ️ Servidor Web Alternativo (Ideal para Fire TV / TV Box / PC; si tu Smart TV LG/Samsung muestra Format Error, usa la Opción #1 Real-Debrid)`;
         } else if (isCompatLight && bucket !== 'fallback_web') {
           compatTag = ' • COMPATIBLE';
         }

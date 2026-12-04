@@ -231,6 +231,7 @@ function cleanEventTitle(rawName) {
     .replace(/\|\s*(US|ES|UK|SE|DK|NO|CA|MX|ARG):\s*[^|]+$/gi, '')
     .replace(/^US\s*\([^)]+\)\s*\|\s*/i, '')
     .replace(/^(LIVE|NEXT)\s*\|\s*/i, '')
+    .replace(/^LIVE\s+EVENT\s*\d*\s*[-|:]\s*/i, '')
     .replace(/\|\s*(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}:\d{2}\s*(?:AM|PM)?\s*(?:\(?\b(?:GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST|CDT|PST|PDT)\b\)?)\s*(?:\([^)]+\))?/gi, '')
     .replace(/\|\s*\d{2,4}-\d{2}-\d{2,4}\s*\|\s*\d{1,2}:\d{2}\s*\(?(?:GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST)\)?/gi, '')
     .replace(/\|\s*\d{2,4}-\d{2}-\d{2,4}/gi, '')
@@ -261,8 +262,8 @@ function scoreStream(s) {
   const name = (s.name || '').toUpperCase();
   const cat = String(s.category_id);
   let score = 0;
-  if (/^LIVE\b|\|\s*LIVE\b/i.test(name)) score += 50;
-  else if (/^NEXT\b|\|\s*NEXT\b/i.test(name)) score += 25;
+  if (/^LIVE\s*\||\|\s*LIVE\s*\|/i.test(name)) score += 50;
+  else if (/^NEXT\s*\||\|\s*NEXT\s*\|/i.test(name)) score += 25;
   if (/ESPAÑOL|ESPANOL|\(ESP\)|\bES:|\bMX:|\bARG:|LAT/i.test(name)) score += 60;
   if (cat === '2202' || cat === '2436' || cat === '1520' || cat === '1592' || cat === '2556') score += 20;
   if (/8K|4K|FHD|RAW|1080|HD/i.test(name)) score += 10;
@@ -317,17 +318,18 @@ function detectVipEvents(streams, maxEvents = 12) {
     const dedupeKey = `${matchedPillar.key}:${buildDedupeKey(rawName)}`;
     const sc = scoreStream(s);
 
+    const trulyLive = /^LIVE\s*\||\|\s*LIVE\s*\|/i.test(rawName);
     if (!grouped.has(dedupeKey)) {
       grouped.set(dedupeKey, {
         pillar: matchedPillar,
         title: cleanEventTitle(rawName),
-        isLive: /^LIVE\b|\|\s*LIVE\b/i.test(rawName),
+        isLive: trulyLive,
         candidates: [{ stream: s, score: sc }]
       });
     } else {
       const g = grouped.get(dedupeKey);
       g.candidates.push({ stream: s, score: sc });
-      if (/^LIVE\b|\|\s*LIVE\b/i.test(rawName)) g.isLive = true;
+      if (trulyLive) g.isLive = true;
     }
   }
 

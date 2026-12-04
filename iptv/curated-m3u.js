@@ -355,7 +355,7 @@ function buildCleanM3U(streams, format = config.streamOptions.defaultFormat, inc
   // Fútbol Colombiano, Selección, Libertadores, Fútbol Europeo Top, UFC, Boxeo, BKFC y F1
   const vipToday = sportsRadar.detectVipEvents(streams, 12);
   vipToday.forEach((ev) => {
-    const badge = ev.isLive ? '🔴 EN VIVO' : '🕒 HOY';
+    const badge = ev.isLive ? '🔴 EN VIVO' : (ev.timeCO ? `🕒 ${ev.timeCO}` : '🕒 HOY');
     const langTag = ev.isSpanish ? ' [ESP]' : '';
     appendChannel(ev.primaryStream, `${ev.pillarEmoji} ${badge} | ${ev.title}${langTag}`, '🔥 Cartelera VIP de Hoy', 900);
     if (ev.backupStream) {
@@ -524,6 +524,7 @@ module.exports = async (req, res) => {
           category: e.pillarLabel,
           emoji: e.pillarEmoji,
           title: e.title,
+          timeCO: e.timeCO,
           isLive: e.isLive,
           isSpanish: e.isSpanish,
           verifiedLive: e.verifiedLive,

@@ -55,7 +55,7 @@ async function fetchVipEventStreamsFast() {
   return batches.flat();
 }
 
-const EXCLUSION_RX = /NO EVENT|OFFLINE|ENDED\b|^END\s*[\|:]|\|\s*END\s*\||#####|\bINFO\b|WOMEN|FEMENIN|U17|U18|U19|U20|U21|U23|YOUTH|COLLEGE|NCAA|HOCKEY|VOLLEY|CURLING|RUGBY|CRICKET|DARTS|SNOOKER|POOL|BASEBALL|SOFTBALL|BASKET|NBA|NHL|NFL|MLB|TENNIS|GOLF|SEYCHELLES|ST\.\s*KITTS|TRINIDAD|TOBAGO|MAURITANIA|KENYA|TANZANIA|GHANA|NIGERIA|UGANDA|ZAMBIA|ETHIOPIA|MALTA|BAHRAIN|KUWAIT|SINGAPORE|BANGLADESH|ARMENIA|AZERBAIJAN|BELARUS|JUVENTUD|FUTSAL|REPLAY|REPETICI[ÓO]N|LALIGA\s*SHOW|PROGRAMA\s*#|#\d+\s|HIGHLIGHTS|RESUMEN|PODCAST|PRESS\s*CONFERENCE|WEIGH-IN/i;
+const EXCLUSION_RX = /NO EVENT|OFFLINE|ENDED\b|^END\s*[\|:]|\|\s*END\s*\||#####|\bINFO\b|WOMEN|FEMENIN|U17|U18|U19|U20|U21|U23|YOUTH|COLLEGE|NCAA|HOCKEY|VOLLEY|CURLING|RUGBY|CRICKET|DARTS|SNOOKER|POOL|BASEBALL|SOFTBALL|BASKET|B[ÀÁA]SQUET|BALONCESTO|NBA|NHL|NFL|MLB|TENNIS|GOLF|SEYCHELLES|ST\.\s*KITTS|TRINIDAD|TOBAGO|MAURITANIA|KENYA|TANZANIA|GHANA|NIGERIA|UGANDA|ZAMBIA|ETHIOPIA|MALTA|BAHRAIN|KUWAIT|SINGAPORE|BANGLADESH|ARMENIA|AZERBAIJAN|BELARUS|JUVENTUD|FUTSAL|REPLAY|REPETICI[ÓO]N|LALIGA\s*SHOW|PROGRAMA\s*#|#\d+\s|HIGHLIGHTS|RESUMEN|PODCAST|PRESS\s*CONFERENCE|WEIGH-IN|PESAJE|PREVIEW\s*SHOW/i;
 
 function isEventForFutureDate(rawName) {
   // Obtener fecha de hoy en Colombia (YYYY-MM-DD)
@@ -120,13 +120,96 @@ const PILLARS = [
   }
 ];
 
+function format12hCO(totalMinutes) {
+  let mins = ((totalMinutes % 1440) + 1440) % 1440;
+  let h = Math.floor(mins / 60);
+  const m = mins % 60;
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${suffix}`;
+}
+
+function extractColombiaTime(rawName) {
+  const text = rawName || '';
+
+  // Offset de zonas horarias respecto a UTC en horas (Colombia = UTC-5)
+  const tzOffsets = {
+    GMT: 0, UTC: 0, BST: 1, UK: 0,
+    CET: 1, CEST: 2,
+    EST: -5, ET: -5, EDT: -4,
+    CST: -6, CDT: -5,
+    MST: -7, MDT: -6,
+    PST: -8, PDT: -7,
+    ARG: -3, ART: -3, BRT: -3,
+    COT: -5, CO: -5
+  };
+
+  // 1. Formato 24h o 12h con zona explícita: "20:45 (GMT)", "12:50 EST", "3:00PM ET", "20:55 CET"
+  const rxExplicit = /\b(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\s*\(?\b(GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST|CDT|MST|MDT|PST|PDT|COT)\b\)?/i;
+  const m1 = text.match(rxExplicit);
+  if (m1) {
+    let h = parseInt(m1[1], 10);
+    const min = m1[2] ? parseInt(m1[2], 10) : 0;
+    const ampm = (m1[3] || '').toUpperCase();
+    const tz = m1[4].toUpperCase();
+    if (ampm === 'PM' && h < 12) h += 12;
+    if (ampm === 'AM' && h === 12) h = 0;
+    const tzOff = tzOffsets[tz] !== undefined ? tzOffsets[tz] : 0;
+    const coTotalMins = (h * 60 + min) + ((-5 - tzOff) * 60);
+    return format12hCO(coTotalMins);
+  }
+
+  // 2. Formato "UK 2:00pm" o "UK 19:30"
+  const mUk = text.match(/\bUK\s+(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?\b/i);
+  if (mUk) {
+    let h = parseInt(mUk[1], 10);
+    const min = mUk[2] ? parseInt(mUk[2], 10) : 0;
+    const ampm = (mUk[3] || '').toUpperCase();
+    if (ampm === 'PM' && h < 12) h += 12;
+    if (ampm === 'AM' && h === 12) h = 0;
+    return format12hCO((h * 60 + min) - 5 * 60);
+  }
+
+  // 3. Formato UEFA europeo sin TZ explícita: "17:45pm" o "20:00pm" (CET/GMT europeo)
+  const mEuro = text.match(/\b(1[3-9]|2[0-3]):(\d{2})(?:pm)?\b/i);
+  if (mEuro) {
+    const h = parseInt(mEuro[1], 10);
+    const min = parseInt(mEuro[2], 10);
+    // Si viene de categoría europea/UEFA asumimos CET (UTC+1 -> -6h a CO); si no, GMT (-5h)
+    const diffHours = /\b(UEFA|ES:|SE:|DK:|DE:|CET)\b/i.test(text) ? -6 : -5;
+    return format12hCO((h * 60 + min) + diffHours * 60);
+  }
+
+  // 4. Formato US "8pm" / "7:30 PM" (EST = misma hora de Colombia en invierno)
+  const mUs = text.match(/\b(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\b/i);
+  if (mUs) {
+    let h = parseInt(mUs[1], 10);
+    const min = mUs[2] ? parseInt(mUs[2], 10) : 0;
+    const ampm = mUs[3].toUpperCase();
+    if (ampm === 'PM' && h < 12) h += 12;
+    if (ampm === 'AM' && h === 12) h = 0;
+    return format12hCO(h * 60 + min);
+  }
+
+  return null;
+}
+
 function cleanEventTitle(rawName) {
   return (rawName || '')
     .replace(/\|\s*8K EXCLUSIVE/gi, '')
     .replace(/\|\s*(US|ES|UK|SE|DK|NO|CA|MX|ARG):\s*[^|]+$/gi, '')
     .replace(/^US\s*\([^)]+\)\s*\|\s*/i, '')
     .replace(/^(LIVE|NEXT)\s*\|\s*/i, '')
+    .replace(/\|\s*(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}:\d{2}\s*(?:AM|PM)?\s*(?:\(?\b(?:GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST|CDT|PST|PDT)\b\)?)\s*(?:\([^)]+\))?/gi, '')
+    .replace(/\|\s*\d{2,4}-\d{2}-\d{2,4}\s*\|\s*\d{1,2}:\d{2}\s*\(?(?:GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST)\)?/gi, '')
+    .replace(/\|\s*\d{2,4}-\d{2}-\d{2,4}/gi, '')
+    .replace(/\bstart:\d{4}-\d{2}-\d{2}.*$/gi, '')
+    .replace(/\b\d{1,2}:\d{2}\s*\((?:GMT|UTC|CET|EST|CST)\)/gi, '')
+    .replace(/\bUK\s+\d{1,2}(?::\d{2})?\s*(?:AM|PM)?\b/gi, '')
+    .replace(/\b\d{1,2}:\d{2}\s*(?:AM|PM)\b/gi, '')
+    .replace(/\b\d{1,2}\s*(?:AM|PM)\b/gi, '')
     .replace(/\s*\|\s*all\s*/gi, ' ')
+    .replace(/\|\s*$/g, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -227,6 +310,7 @@ function detectVipEvents(streams, maxEvents = 12) {
       pillarEmoji: g.pillar.emoji,
       pillarLabel: g.pillar.label,
       title: cleanEventTitle(primary.name),
+      timeCO: extractColombiaTime(primary.name),
       isLive: g.isLive,
       isSpanish: /ESPAÑOL|ESPANOL|\(ESP\)|\bES:|\bMX:|\bARG:|LAT/i.test(primary.name || ''),
       suggestedDials: g.pillar.suggestDials(primary.name || ''),
@@ -297,10 +381,12 @@ function buildWhatsAppCartelera(events) {
     if (!list || list.length === 0) continue;
     msg += `\n${p.emoji} *${p.label}*\n`;
     list.forEach(ev => {
-      const statusBadge = ev.isLive ? '🔴 EN VIVO' : '🕒 HOY';
+      const statusBadge = ev.isLive
+        ? '🔴 EN VIVO'
+        : (ev.timeCO ? `🕒 ${ev.timeCO} (CO)` : '🕒 HOY');
       const langBadge = ev.isSpanish ? ' [ESP]' : '';
       const checkBadge = ev.verifiedLive ? ' ✅' : '';
-      msg += `• ${statusBadge} *${ev.title}*${langBadge}${checkBadge}\n`;
+      msg += `• ${statusBadge} — *${ev.title}*${langBadge}${checkBadge}\n`;
       msg += `  👉 *Dial 900* (Cartelera VIP) | Fijos: ${ev.suggestedDials}\n`;
     });
   }

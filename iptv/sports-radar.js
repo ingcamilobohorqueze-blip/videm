@@ -57,46 +57,72 @@ async function fetchVipEventStreamsFast() {
 
 const EXCLUSION_RX = /NO EVENT|OFFLINE|ENDED\b|^END\s*[\|:]|\|\s*END\s*\||#####|\bINFO\b|\b24\/7\b|\bUFC\s*\|\s*EVENT\b|WOMEN|FEMENIN|U17|U18|U19|U20|U21|U23|YOUTH|COLLEGE|NCAA|HOCKEY|VOLLEY|CURLING|RUGBY|CRICKET|DARTS|SNOOKER|POOL|BASEBALL|SOFTBALL|BASKET|B[ÀÁA]SQUET|BALONCESTO|NBA|NHL|NFL|MLB|TENNIS|GOLF|SEYCHELLES|ST\.\s*KITTS|TRINIDAD|TOBAGO|MAURITANIA|KENYA|TANZANIA|GHANA|NIGERIA|UGANDA|ZAMBIA|ETHIOPIA|MALTA|BAHRAIN|KUWAIT|SINGAPORE|BANGLADESH|ARMENIA|AZERBAIJAN|BELARUS|JUVENTUD|FUTSAL|REPLAY|REPETICI[ÓO]N|LALIGA\s*SHOW|PROGRAMA\s*#|#\d+\s|HIGHLIGHTS|RESUMEN|PODCAST|PRESS\s*CONFERENCE|WEIGH-IN|PESAJE|PREVIEW\s*SHOW/i;
 
-function isConfirmedTodayOrLive(rawName) {
-  // Fecha de hoy en Colombia (UTC-5)
+function classifyEventDateWindow(rawName) {
+  // Ventana de próximas 24 horas en Colombia (HOY + MAÑANA)
+  // También corrige eventos nocturnos de Colombia que en GMT/UTC caen con fecha de mañana (00:00–04:59 GMT = 7:00 PM–11:59 PM HOY CO)
   const nowCO = new Date(Date.now() - 5 * 60 * 60 * 1000);
-  const y = nowCO.getUTCFullYear();
-  const mIdx = nowCO.getUTCMonth();
-  const m = String(mIdx + 1).padStart(2, '0');
-  const d = String(nowCO.getUTCDate()).padStart(2, '0');
-  const todayISO = `${y}-${m}-${d}`;
+  const tomCO = new Date(nowCO.getTime() + 24 * 60 * 60 * 1000);
+
+  const fmt = (dt) => ({
+    y: dt.getUTCFullYear(),
+    mIdx: dt.getUTCMonth(),
+    m: String(dt.getUTCMonth() + 1).padStart(2, '0'),
+    d: String(dt.getUTCDate()).padStart(2, '0'),
+    iso: `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`
+  });
+
+  const today = fmt(nowCO);
+  const tomorrow = fmt(tomCO);
   const monthsEn = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
   const monthsEs = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
 
-  // 1. Si trae fecha explícita YYYY-MM-DD
+  const isMidnightRolloverGMT = (text) => {
+    const mStart = text.match(/start:\d{4}-\d{2}-\d{2}\s+0([0-4]):(\d{2})/i);
+    if (mStart) return true;
+    const mGmt = text.match(/\b0([0-4]):(\d{2})\s*\(?(?:GMT|UTC|BST|CET|CEST)\)?/i);
+    return Boolean(mGmt);
+  };
+
+  // 1. Fecha explícita YYYY-MM-DD
   const isoMatch = rawName.match(/\b(202\d)-(\d{2})-(\d{2})\b/);
   if (isoMatch) {
-    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}` === todayISO;
+    const iso = `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    if (iso === today.iso) return 'today';
+    if (iso === tomorrow.iso) return isMidnightRolloverGMT(rawName) ? 'today' : 'tomorrow';
+    return null;
   }
 
-  // 2. Si trae fecha explícita DD-MM-YYYY
+  // 2. Fecha explícita DD-MM-YYYY
   const dmyMatch = rawName.match(/\b(\d{2})-(\d{2})-(202\d)\b/);
   if (dmyMatch) {
-    return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}` === todayISO;
+    const iso = `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}`;
+    if (iso === today.iso) return 'today';
+    if (iso === tomorrow.iso) return isMidnightRolloverGMT(rawName) ? 'today' : 'tomorrow';
+    return null;
   }
 
-  // 3. Si trae fecha explícita DD/MM (ej: F1 España "04/12 10:27")
+  // 3. Fecha explícita DD/MM (ej: F1 España "04/12 10:27" o "05/12 15:00")
   const dmSlash = rawName.match(/\b(\d{2})\/(\d{2})\b/);
   if (dmSlash) {
-    return dmSlash[1] === d && dmSlash[2] === m;
+    if (dmSlash[1] === today.d && dmSlash[2] === today.m) return 'today';
+    if (dmSlash[1] === tomorrow.d && dmSlash[2] === tomorrow.m) return 'tomorrow';
+    return null;
   }
 
-  // 4. Si trae fecha explícita "04 Dec" / "4 Dic"
+  // 4. Fecha explícita "04 Dec" / "05 Dic"
   const dMon = rawName.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Ene|Abr|Ago|Dic)\b/i);
   if (dMon) {
     const dayStr = String(parseInt(dMon[1], 10)).padStart(2, '0');
     const monUp = dMon[2].toUpperCase();
-    return dayStr === d && (monUp === monthsEn[mIdx] || monUp === monthsEs[mIdx]);
+    if (dayStr === today.d && (monUp === monthsEn[today.mIdx] || monUp === monthsEs[today.mIdx])) return 'today';
+    if (dayStr === tomorrow.d && (monUp === monthsEn[tomorrow.mIdx] || monUp === monthsEs[tomorrow.mIdx])) {
+      return isMidnightRolloverGMT(rawName) ? 'today' : 'tomorrow';
+    }
+    return null;
   }
 
-  // 5. Si NO trae fecha explícita, solo aceptar si está marcado explícitamente como LIVE o NEXT
-  // (evita canales viejos/repeticiones que TREX dejó sin borrar como "Canelo vs Mbilli" o "Jake Paul")
-  return /\b(LIVE|NEXT)\b/i.test(rawName);
+  // 5. Sin fecha explícita: solo aceptar si está marcado como LIVE o NEXT
+  return /\b(LIVE|NEXT)\b/i.test(rawName) ? 'today' : null;
 }
 
 const PILLARS = [
@@ -201,6 +227,14 @@ function extractColombiaTime(rawName) {
     return format12hCO((h * 60 + min) - 6 * 60);
   }
 
+  // 2c. Formato "start:2026-12-05 01:55:00" (UTC/GMT -> -5h a CO)
+  const mStart = text.match(/start:\d{4}-\d{2}-\d{2}\s+(\d{1,2}):(\d{2})/i);
+  if (mStart) {
+    const h = parseInt(mStart[1], 10);
+    const min = parseInt(mStart[2], 10);
+    return format12hCO((h * 60 + min) - 5 * 60);
+  }
+
   // 3. Formato UEFA europeo sin TZ explícita: "17:45pm" o "20:00pm" (CET/GMT europeo)
   const mEuro = text.match(/\b(1[3-9]|2[0-3]):(\d{2})(?:pm)?\b/i);
   if (mEuro) {
@@ -299,7 +333,8 @@ function detectVipEvents(streams, maxEvents = 12) {
 
     const rawName = (s.name || '').trim();
     if (!rawName || EXCLUSION_RX.test(rawName)) continue;
-    if (!isConfirmedTodayOrLive(rawName)) continue;
+    const dayTag = classifyEventDateWindow(rawName);
+    if (!dayTag) continue;
 
     // Debe tener pinta de evento real (LIVE / NEXT / VS / @ / UFC / BKFC / F1 / Grand Prix)
     if (!/\b(LIVE|NEXT|VS\.?|UFC|BKFC|BARE KNUCKLE|BOXING|BOXEO|GRAND PRIX|GRAN PREMIO|F1|FORMULA 1)\b|@/i.test(rawName)) {
@@ -323,6 +358,7 @@ function detectVipEvents(streams, maxEvents = 12) {
       grouped.set(dedupeKey, {
         pillar: matchedPillar,
         title: cleanEventTitle(rawName),
+        dayTag,
         isLive: trulyLive,
         candidates: [{ stream: s, score: sc }]
       });
@@ -330,6 +366,7 @@ function detectVipEvents(streams, maxEvents = 12) {
       const g = grouped.get(dedupeKey);
       g.candidates.push({ stream: s, score: sc });
       if (trulyLive) g.isLive = true;
+      if (dayTag === 'today') g.dayTag = 'today';
     }
   }
 
@@ -345,6 +382,7 @@ function detectVipEvents(streams, maxEvents = 12) {
       pillarLabel: g.pillar.label,
       title: cleanEventTitle(primary.name),
       timeCO: extractColombiaTime(primary.name),
+      dayTag: g.dayTag,
       isLive: g.isLive,
       isSpanish: /ESPAÑOL|ESPANOL|\(ESP\)|\bES:|\bMX:|\bARG:|LAT/i.test(primary.name || ''),
       suggestedDials: g.pillar.suggestDials(primary.name || ''),
@@ -402,7 +440,7 @@ function buildWhatsAppCartelera(events) {
   }
 
   let msg = `🏆 *Cartelera Deportiva VIP — ${todayStr}*\n`;
-  msg += `_Señales optimizadas e inyectadas en el Dial 900 de tu lista VIDEM_\n`;
+  msg += `_Agenda próximas 24h • Inyectada en el Dial 900 de tu lista VIDEM_\n`;
 
   const byPillar = {};
   events.forEach(ev => {
@@ -415,9 +453,14 @@ function buildWhatsAppCartelera(events) {
     if (!list || list.length === 0) continue;
     msg += `\n${p.emoji} *${p.label}*\n`;
     list.forEach(ev => {
-      const statusBadge = ev.isLive
-        ? '🔴 EN VIVO'
-        : (ev.timeCO ? `🕒 ${ev.timeCO} (CO)` : '🕒 HOY');
+      let statusBadge = '🕒 HOY';
+      if (ev.isLive) {
+        statusBadge = '🔴 EN VIVO';
+      } else if (ev.dayTag === 'tomorrow') {
+        statusBadge = ev.timeCO ? `📅 MAÑANA ${ev.timeCO} (CO)` : '📅 MAÑANA';
+      } else if (ev.timeCO) {
+        statusBadge = `🕒 ${ev.timeCO} (CO)`;
+      }
       const langBadge = ev.isSpanish ? ' [ESP]' : '';
       const checkBadge = ev.verifiedLive ? ' ✅' : '';
       msg += `• ${statusBadge} — *${ev.title}*${langBadge}${checkBadge}\n`;

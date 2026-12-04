@@ -55,25 +55,48 @@ async function fetchVipEventStreamsFast() {
   return batches.flat();
 }
 
-const EXCLUSION_RX = /NO EVENT|OFFLINE|ENDED\b|^END\s*[\|:]|\|\s*END\s*\||#####|\bINFO\b|WOMEN|FEMENIN|U17|U18|U19|U20|U21|U23|YOUTH|COLLEGE|NCAA|HOCKEY|VOLLEY|CURLING|RUGBY|CRICKET|DARTS|SNOOKER|POOL|BASEBALL|SOFTBALL|BASKET|B[ÀÁA]SQUET|BALONCESTO|NBA|NHL|NFL|MLB|TENNIS|GOLF|SEYCHELLES|ST\.\s*KITTS|TRINIDAD|TOBAGO|MAURITANIA|KENYA|TANZANIA|GHANA|NIGERIA|UGANDA|ZAMBIA|ETHIOPIA|MALTA|BAHRAIN|KUWAIT|SINGAPORE|BANGLADESH|ARMENIA|AZERBAIJAN|BELARUS|JUVENTUD|FUTSAL|REPLAY|REPETICI[ÓO]N|LALIGA\s*SHOW|PROGRAMA\s*#|#\d+\s|HIGHLIGHTS|RESUMEN|PODCAST|PRESS\s*CONFERENCE|WEIGH-IN|PESAJE|PREVIEW\s*SHOW/i;
+const EXCLUSION_RX = /NO EVENT|OFFLINE|ENDED\b|^END\s*[\|:]|\|\s*END\s*\||#####|\bINFO\b|\b24\/7\b|\bUFC\s*\|\s*EVENT\b|WOMEN|FEMENIN|U17|U18|U19|U20|U21|U23|YOUTH|COLLEGE|NCAA|HOCKEY|VOLLEY|CURLING|RUGBY|CRICKET|DARTS|SNOOKER|POOL|BASEBALL|SOFTBALL|BASKET|B[ÀÁA]SQUET|BALONCESTO|NBA|NHL|NFL|MLB|TENNIS|GOLF|SEYCHELLES|ST\.\s*KITTS|TRINIDAD|TOBAGO|MAURITANIA|KENYA|TANZANIA|GHANA|NIGERIA|UGANDA|ZAMBIA|ETHIOPIA|MALTA|BAHRAIN|KUWAIT|SINGAPORE|BANGLADESH|ARMENIA|AZERBAIJAN|BELARUS|JUVENTUD|FUTSAL|REPLAY|REPETICI[ÓO]N|LALIGA\s*SHOW|PROGRAMA\s*#|#\d+\s|HIGHLIGHTS|RESUMEN|PODCAST|PRESS\s*CONFERENCE|WEIGH-IN|PESAJE|PREVIEW\s*SHOW/i;
 
-function isEventForFutureDate(rawName) {
-  // Obtener fecha de hoy en Colombia (YYYY-MM-DD)
+function isConfirmedTodayOrLive(rawName) {
+  // Fecha de hoy en Colombia (UTC-5)
   const nowCO = new Date(Date.now() - 5 * 60 * 60 * 1000);
   const y = nowCO.getUTCFullYear();
-  const m = String(nowCO.getUTCMonth() + 1).padStart(2, '0');
+  const mIdx = nowCO.getUTCMonth();
+  const m = String(mIdx + 1).padStart(2, '0');
   const d = String(nowCO.getUTCDate()).padStart(2, '0');
   const todayISO = `${y}-${m}-${d}`;
+  const monthsEn = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const monthsEs = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
 
+  // 1. Si trae fecha explícita YYYY-MM-DD
   const isoMatch = rawName.match(/\b(202\d)-(\d{2})-(\d{2})\b/);
   if (isoMatch) {
-    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}` !== todayISO;
+    return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}` === todayISO;
   }
+
+  // 2. Si trae fecha explícita DD-MM-YYYY
   const dmyMatch = rawName.match(/\b(\d{2})-(\d{2})-(202\d)\b/);
   if (dmyMatch) {
-    return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}` !== todayISO;
+    return `${dmyMatch[3]}-${dmyMatch[2]}-${dmyMatch[1]}` === todayISO;
   }
-  return false;
+
+  // 3. Si trae fecha explícita DD/MM (ej: F1 España "04/12 10:27")
+  const dmSlash = rawName.match(/\b(\d{2})\/(\d{2})\b/);
+  if (dmSlash) {
+    return dmSlash[1] === d && dmSlash[2] === m;
+  }
+
+  // 4. Si trae fecha explícita "04 Dec" / "4 Dic"
+  const dMon = rawName.match(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Ene|Abr|Ago|Dic)\b/i);
+  if (dMon) {
+    const dayStr = String(parseInt(dMon[1], 10)).padStart(2, '0');
+    const monUp = dMon[2].toUpperCase();
+    return dayStr === d && (monUp === monthsEn[mIdx] || monUp === monthsEs[mIdx]);
+  }
+
+  // 5. Si NO trae fecha explícita, solo aceptar si está marcado explícitamente como LIVE o NEXT
+  // (evita canales viejos/repeticiones que TREX dejó sin borrar como "Canelo vs Mbilli" o "Jake Paul")
+  return /\b(LIVE|NEXT)\b/i.test(rawName);
 }
 
 const PILLARS = [
@@ -170,6 +193,14 @@ function extractColombiaTime(rawName) {
     return format12hCO((h * 60 + min) - 5 * 60);
   }
 
+  // 2b. Formato España "04/12 10:27" o "04/12 15:11" (CET = UTC+1 -> -6h a CO)
+  const mEsDate = text.match(/\b\d{2}\/\d{2}\s+(\d{1,2}):(\d{2})\b/);
+  if (mEsDate) {
+    const h = parseInt(mEsDate[1], 10);
+    const min = parseInt(mEsDate[2], 10);
+    return format12hCO((h * 60 + min) - 6 * 60);
+  }
+
   // 3. Formato UEFA europeo sin TZ explícita: "17:45pm" o "20:00pm" (CET/GMT europeo)
   const mEuro = text.match(/\b(1[3-9]|2[0-3]):(\d{2})(?:pm)?\b/i);
   if (mEuro) {
@@ -203,6 +234,7 @@ function cleanEventTitle(rawName) {
     .replace(/\|\s*(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}:\d{2}\s*(?:AM|PM)?\s*(?:\(?\b(?:GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST|CDT|PST|PDT)\b\)?)\s*(?:\([^)]+\))?/gi, '')
     .replace(/\|\s*\d{2,4}-\d{2}-\d{2,4}\s*\|\s*\d{1,2}:\d{2}\s*\(?(?:GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST)\)?/gi, '')
     .replace(/\|\s*\d{2,4}-\d{2}-\d{2,4}/gi, '')
+    .replace(/\b\d{2}\/\d{2}\s+\d{1,2}:\d{2}\b/gi, '')
     .replace(/\bstart:\d{4}-\d{2}-\d{2}.*$/gi, '')
     .replace(/\b\d{1,2}:\d{2}\s*\((?:GMT|UTC|CET|EST|CST)\)/gi, '')
     .replace(/\bUK\s+\d{1,2}(?::\d{2})?\s*(?:AM|PM)?\b/gi, '')
@@ -266,7 +298,7 @@ function detectVipEvents(streams, maxEvents = 12) {
 
     const rawName = (s.name || '').trim();
     if (!rawName || EXCLUSION_RX.test(rawName)) continue;
-    if (isEventForFutureDate(rawName)) continue;
+    if (!isConfirmedTodayOrLive(rawName)) continue;
 
     // Debe tener pinta de evento real (LIVE / NEXT / VS / @ / UFC / BKFC / F1 / Grand Prix)
     if (!/\b(LIVE|NEXT|VS\.?|UFC|BKFC|BARE KNUCKLE|BOXING|BOXEO|GRAND PRIX|GRAN PREMIO|F1|FORMULA 1)\b|@/i.test(rawName)) {

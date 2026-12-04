@@ -896,6 +896,8 @@ module.exports = async (req, res) => {
       // Extraer características del archivo reproducido para emparejar el subtítulo más sincronizado (evitar BluRay 23.976 vs WEB-DL 24fps)
       const videoIsBluray = /bluray|blu-ray|bdrip|brrip|remux/i.test(extraFilename);
       const videoIsWeb = /web-dl|webdl|webrip|nf\.web|amzn|dsnp|atvp/i.test(extraFilename);
+      const videoIsDirectorsCut = /director'?s?[\s._-]*cut|\bdc\b|extended|unrated|redux|final[\s._-]*cut|ultimate[\s._-]*edition/i.test(extraFilename);
+      const videoIsTheatrical = /theatrical/i.test(extraFilename);
       const videoRes = extraFilename.match(/(2160p|1080p|720p)/i)?.[1]?.toLowerCase() || '';
       const releaseGroupMatch = extraFilename.replace(/\.(mkv|mp4|avi)$/i, '').match(/[-.]([a-z0-9]{2,14})$/i);
       const videoGroup = releaseGroupMatch ? releaseGroupMatch[1].toLowerCase() : '';
@@ -905,6 +907,13 @@ module.exports = async (req, res) => {
         const subName = `${sub.subtitleFileName || ''} ${sub.movieReleaseName || ''}`.toLowerCase();
         // 1. Coincidencia exacta por videoHash (sincronía al milisegundo)
         if (sub.m === 'h' || (rawExtra && hashSubUrls.has(sub.url) && sub.m !== 'i')) score += 200;
+        // 1.5. Coincidencia de edición/corte (Director's Cut / Extended vs Theatrical — evita desfases de varios minutos)
+        const subIsDirectorsCut = /director'?s?[\s._-]*cut|\bdc\b|extended|unrated|redux|final[\s._-]*cut|ultimate[\s._-]*edition/i.test(subName);
+        const subIsTheatrical = /theatrical/i.test(subName);
+        if (videoIsDirectorsCut && subIsDirectorsCut) score += 90;
+        else if (videoIsDirectorsCut && subIsTheatrical) score -= 85;
+        else if (videoIsTheatrical && subIsDirectorsCut) score -= 85;
+        else if (videoIsTheatrical && subIsTheatrical) score += 60;
         // 2. Coincidencia de grupo de release (ej. QxR, SM737, YTS, RARBG, Criterion, FraMeSToR)
         if (videoGroup && videoGroup.length >= 3 && subName.includes(videoGroup)) score += 65;
         // 3. Coincidencia de fuente (BluRay vs WEB-DL) — clave contra desfase progresivo

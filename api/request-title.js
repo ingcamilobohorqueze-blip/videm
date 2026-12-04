@@ -119,6 +119,35 @@ function queryJson(url, timeoutMs = 6000) {
   });
 }
 
+function rdRequest(method, path, token, formData = null, timeoutMs = 6000) {
+  return new Promise((resolve) => {
+    const bodyStr = formData ? new URLSearchParams(formData).toString() : null;
+    const headers = { 'Authorization': `Bearer ${token}` };
+    if (bodyStr) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      headers['Content-Length'] = Buffer.byteLength(bodyStr);
+    }
+    const req = https.request({
+      hostname: 'api.real-debrid.com',
+      path: `/rest/1.0${path}`,
+      method,
+      headers
+    }, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        if (res.statusCode === 204) return resolve({ ok: true, status: 204 });
+        try { resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, data: JSON.parse(data) }); }
+        catch (e) { resolve({ ok: false, status: res.statusCode, raw: data }); }
+      });
+    });
+    req.on('error', (e) => resolve({ ok: false, error: e.message }));
+    req.setTimeout(timeoutMs, () => { req.destroy(); resolve({ ok: false, error: 'timeout' }); });
+    if (bodyStr) req.write(bodyStr);
+    req.end();
+  });
+}
+
 function postForm(url, postData, token) {
   return new Promise((resolve) => {
     const parsed = new URL(url);
@@ -305,25 +334,55 @@ module.exports = async (req, res) => {
         if (/2160p|\b4k\b/i.test(text)) score += 15;
         else if (/1080p/i.test(text)) score += 12;
         if (/complete|season|temporada|s0\d|s\d\d/i.test(text) && mediaType === 'series') score += 10;
+        const seedMatch = `${s.title || ''} ${s.description || ''}`.match(/👤\s*(\d+)/);
+        const seeds = seedMatch ? parseInt(seedMatch[1], 10) : 0;
+        score += Math.min(seeds, 50);
 
-        return { s, score };
+        return { s, score, seeds };
       }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
 
-      const best = scored[0]?.s;
+      // Deduplicar hashes y probar hasta los 4 mejores candidatos verificando que REALMENTE esté cacheado o descargando con semillas en Real-Debrid
+      const triedHashes = new Set();
+      let verifiedBest = null;
+      let verifiedTorrentId = null;
 
-      if (best && best.infoHash) {
-        const hash = String(best.infoHash).toLowerCase();
+      for (const cand of scored) {
+        const hash = String(cand.s?.infoHash || '').toLowerCase();
+        if (!hash || triedHashes.has(hash)) continue;
+        triedHashes.add(hash);
+        if (triedHashes.size > 4) break;
+
         const magnet = `magnet:?xt=urn:btih:${hash}&dn=${encodeURIComponent(titleName || 'VIDEM_VIP_VAULT')}`;
-        const addRes = await postForm('https://api.real-debrid.com/rest/1.0/torrents/addMagnet', { magnet }, effectiveToken);
+        const addRes = await rdRequest('POST', '/torrents/addMagnet', effectiveToken, { magnet });
+        const tId = addRes?.data?.id;
+        if (!tId) continue;
 
-        if (addRes && addRes.id) {
-          await postForm(`https://api.real-debrid.com/rest/1.0/torrents/selectFiles/${addRes.id}`, { files: 'all' }, effectiveToken);
+        await rdRequest('POST', `/torrents/selectFiles/${tId}`, effectiveToken, { files: 'all' });
+        await new Promise(r => setTimeout(r, 650));
+        const infoRes = await rdRequest('GET', `/torrents/info/${tId}`, effectiveToken);
+        const info = infoRes?.data || {};
 
-          const releaseTitle = (best.title || best.description || '').split('\n')[0] || titleName || targetId;
-          const qualityMatch = releaseTitle.match(/(2160p|4k|1080p|720p)/i);
-          const detectedQuality = qualityMatch ? (qualityMatch[1].toLowerCase() === '2160p' ? '4K' : qualityMatch[1]) : '1080p';
+        const isInstantCached = info.status === 'downloaded' && Array.isArray(info.links) && info.links.length > 0;
+        const isActivelyDownloading = info.status === 'downloading' && (Number(info.seeders || 0) >= 2 || Number(info.progress || 0) >= 15);
 
-          // Enriquecer la Bóveda Compartida VIDEM para que todos los clientes aprovechen este título
+        if (isInstantCached || isActivelyDownloading) {
+          verifiedBest = { ...cand.s, _instantCached: isInstantCached };
+          verifiedTorrentId = tId;
+          break;
+        } else {
+          // Torrent muerto (0 semillas / progress 0%): limpiar de Real-Debrid y probar el siguiente candidato
+          await rdRequest('DELETE', `/torrents/delete/${tId}`, effectiveToken);
+        }
+      }
+
+      if (verifiedBest && verifiedBest.infoHash) {
+        const hash = String(verifiedBest.infoHash).toLowerCase();
+        const releaseTitle = (verifiedBest.title || verifiedBest.description || '').split('\n')[0] || titleName || targetId;
+        const qualityMatch = releaseTitle.match(/(2160p|4k|1080p|720p)/i);
+        const detectedQuality = qualityMatch ? (qualityMatch[1].toLowerCase() === '2160p' ? '4K' : qualityMatch[1]) : '1080p';
+
+        // SOLO guardar en Bóveda Compartida si está 100% cacheado/verificado en Real-Debrid (nunca guardar enlaces muertos)
+        if (verifiedBest._instantCached) {
           await supabaseVaultRequest('/rest/v1/videm_vault_magnets', 'POST', {
             imdb_id: targetId,
             media_type: mediaType,
@@ -331,26 +390,29 @@ module.exports = async (req, res) => {
             episode: mediaType === 'series' ? episodeNum : null,
             title: titleName || releaseTitle,
             info_hash: hash,
-            file_idx: Number.isInteger(best.fileIdx) ? best.fileIdx : null,
-            filename: best.behaviorHints?.filename || releaseTitle,
+            file_idx: Number.isInteger(verifiedBest.fileIdx) ? verifiedBest.fileIdx : null,
+            filename: verifiedBest.behaviorHints?.filename || releaseTitle,
             audio_region: isSpain ? 'es' : 'latam',
             quality: detectedQuality,
             source: 'auto_concierge',
             added_by: phone || 'client_pwa',
             active: true
           });
-
-          const audioLabel = isSpain ? 'Castellano' : 'Audio Latino';
-          return res.status(200).json({
-            success: true,
-            status: 'cached',
-            imdbId: targetId,
-            infoHash: hash,
-            releaseTitle,
-            message: `🔊 ¡${audioLabel} activado para "${titleName || 'Título'}"${seasonLabel}! Se está guardando en nuestra nube 10 Gbps (estará listo en tu Smart TV en 1–3 minutos).`,
-            torrentId: addRes.id
-          });
         }
+
+        const audioLabel = isSpain ? 'Castellano' : 'Audio Latino';
+        return res.status(200).json({
+          success: true,
+          status: 'cached',
+          instantReady: verifiedBest._instantCached,
+          imdbId: targetId,
+          infoHash: hash,
+          releaseTitle,
+          message: verifiedBest._instantCached
+            ? `🔊 ¡${audioLabel} verificado y listo al instante para "${titleName || 'Título'}"${seasonLabel}! Ya puedes abrirlo en tu Smart TV.`
+            : `🔊 ¡${audioLabel} descargándose en nuestra nube 10 Gbps para "${titleName || 'Título'}"${seasonLabel}! Estará listo en tu Smart TV en 2–5 minutos.`,
+          torrentId: verifiedTorrentId
+        });
       }
 
       // Si no hay torrent Latino directo disponible, enviar guía privada al operador por WhatsApp y entregar enlace al cliente

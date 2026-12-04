@@ -3,6 +3,58 @@ const https = require('https');
 const DEMO_RD_TOKEN = '76N4SFYLKTKDADDLDIAGR6MDKCG7VQT2FMEGTQDQM3X5U2PFU6QQ';
 const SUPABASE_URL = 'https://crkkakwpiggnbuwqopsc.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNya2tha3dwaWdnbmJ1d3FvcHNjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzQzNTg3MSwiZXhwIjoyMTA5MDExODcxfQ.n4yTSUUIC4QL-_UKPJSs2qvPwCNJVoFcf-kbZqEpRo4';
+const EVOLUTION_API_URL = 'https://evolution-api-production-8353.up.railway.app';
+const EVOLUTION_API_KEY = 'levanna-wa-key-2024';
+const EVOLUTION_INSTANCE = 'VidemProd';
+const ADMIN_ALERT_PHONE = '573103311543';
+
+function sendAdminVaultGuideWhatsApp({ titleName, seasonLabel, targetId, mediaType, audioLabel, clientPhone }) {
+  return new Promise((resolve) => {
+    const dmmPath = mediaType === 'series' ? `show/${targetId}` : `movie/${targetId}`;
+    const qEncoded = encodeURIComponent(`${titleName || targetId} ${audioLabel === 'Castellano' ? 'castellano' : 'latino'}`);
+    const text = [
+      `🔧 *PEDIDO BÓVEDA VIDEM (Carga Manual)*`,
+      ``,
+      `🎬 *Título:* ${titleName || targetId}${seasonLabel || ''}`,
+      `🆔 *IMDb ID:* \`${targetId}\` (${mediaType === 'series' ? 'Serie' : 'Película'})`,
+      `🔊 *Audio solicitado:* ${audioLabel}`,
+      clientPhone ? `👤 *Cliente:* +${String(clientPhone).replace(/[^0-9]/g, '')}` : `👤 *Origen:* App VIDEM VIP`,
+      ``,
+      `📌 *PASO 1 — Buscar el Magnet:*`,
+      `• Debrid Media Manager (recomendado): https://debridmediamanager.com/${dmmPath}`,
+      `• Búsqueda rápida trackers: https://ext.to/browse/?q=${qEncoded}`,
+      ``,
+      `📌 *PASO 2 — Cargar para TODOS los clientes:*`,
+      `1️⃣ Entra a: https://videm.tv/admin`,
+      `2️⃣ Abre la pestaña *Operaciones* → baja a *🧲 Inyectar Magnet Manual a Bóveda Global*.`,
+      `3️⃣ Pega IMDb ID (\`${targetId}\`), Título, elige *${audioLabel}*, pega el enlace \`magnet:?\` y pulsa *Cargar*.`,
+      ``,
+      `✅ Quedará en Real-Debrid y en el Stremio de todos los clientes al instante.`
+    ].join('\n');
+
+    const data = JSON.stringify({
+      number: ADMIN_ALERT_PHONE,
+      text,
+      delay: 500
+    });
+    const req = https.request(`${EVOLUTION_API_URL}/message/sendText/${EVOLUTION_INSTANCE}`, {
+      method: 'POST',
+      headers: {
+        'apikey': EVOLUTION_API_KEY,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(data)
+      }
+    }, (res) => {
+      let b = '';
+      res.on('data', c => b += c);
+      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, body: b }));
+    });
+    req.on('error', (e) => resolve({ ok: false, error: e.message }));
+    req.setTimeout(5000, () => { req.destroy(); resolve({ ok: false, error: 'timeout' }); });
+    req.write(data);
+    req.end();
+  });
+}
 
 function supabaseVaultRequest(path, method = 'GET', body = null) {
   return new Promise((resolve) => {
@@ -296,15 +348,24 @@ module.exports = async (req, res) => {
         }
       }
 
-      // Si no hay torrent Latino directo disponible, entregar enlace de solicitud al Conserje
+      // Si no hay torrent Latino directo disponible, enviar guía privada al operador por WhatsApp y entregar enlace al cliente
+      const audioLabel = isSpain ? 'Castellano' : 'Audio Latino';
+      await sendAdminVaultGuideWhatsApp({
+        titleName: titleName || 'Título',
+        seasonLabel,
+        targetId,
+        mediaType,
+        audioLabel,
+        clientPhone: phone
+      });
       const waPhone = isSpain ? '34746057776' : '573015568904';
-      const waText = `Hola VIDEM VIP, solicito atención técnica para cargar en Audio ${isSpain ? 'Castellano' : 'Latino'}: "${titleName || 'Título'}"${seasonLabel} (ID: ${targetId}).`;
+      const waText = `Hola VIDEM VIP, solicito atención técnica para cargar en ${audioLabel}: "${titleName || 'Título'}"${seasonLabel} (ID: ${targetId}).`;
       return res.status(200).json({
         success: true,
         status: 'queued',
         imdbId: targetId,
         waUrl: `https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`,
-        message: `🔧 No encontramos copia automática en Audio ${isSpain ? 'Castellano' : 'Latino'} para "${titleName || 'Título'}"${seasonLabel}. Pulsa "Pedir a Conserje" o "Atención Técnica" y lo cargamos manualmente.`
+        message: `🔧 No encontramos copia automática en ${audioLabel} para "${titleName || 'Título'}"${seasonLabel}. Ya avisamos a nuestro equipo técnico; también puedes pulsar "Pedir a Conserje" si deseas seguimiento directo.`
       });
     }
 

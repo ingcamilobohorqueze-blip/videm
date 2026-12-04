@@ -1500,6 +1500,7 @@ async function submitManualVaultMagnet() {
   const quality = document.getElementById('vaultQuality')?.value || '1080p';
   const seasonEpRaw = (document.getElementById('vaultSeasonEp')?.value || '').trim();
   const magnet = (document.getElementById('vaultMagnetUri')?.value || '').trim();
+  const notifyPhone = (document.getElementById('vaultNotifyPhone')?.value || '').trim();
   const btn = document.getElementById('btnSubmitVaultMagnet');
   const fb = document.getElementById('vaultMagnetFeedback');
 
@@ -1537,6 +1538,7 @@ async function submitManualVaultMagnet() {
         audioRegion,
         quality,
         magnet,
+        notifyPhone,
         addedBy: 'admin_console'
       })
     });
@@ -1545,6 +1547,7 @@ async function submitManualVaultMagnet() {
       if (fb) fb.textContent = data.message;
       showToast(data.message);
       document.getElementById('vaultMagnetUri').value = '';
+      if (document.getElementById('vaultNotifyPhone')) document.getElementById('vaultNotifyPhone').value = '';
     } else {
       if (fb) fb.textContent = '❌ ' + (data.error || 'Error inyectando magnet');
       showToast('❌ ' + (data.error || 'Error inyectando magnet'));

@@ -8,6 +8,45 @@ const EVOLUTION_API_KEY = 'levanna-wa-key-2024';
 const EVOLUTION_INSTANCE = 'VidemProd';
 const ADMIN_ALERT_PHONE = '573103311543';
 
+function sendClientVaultReadyWhatsApp({ clientPhone, titleName, audioRegion }) {
+  return new Promise((resolve) => {
+    const cleanPhone = String(clientPhone || '').replace(/[^0-9]/g, '');
+    if (cleanPhone.length < 8) return resolve({ ok: false, skipped: true });
+    const instance = cleanPhone.startsWith('34') ? 'VidemEsp' : EVOLUTION_INSTANCE;
+    const audioLabel = audioRegion === 'es' ? 'Castellano (España)' : audioRegion === 'original' ? 'Idioma Original' : 'Español Latino';
+    const text = [
+      `✦ *¡Tu título solicitado ya está listo en VIDEM 4K!* 🎬🍿`,
+      ``,
+      `Cargamos *"${titleName}"* en nuestra nube privada de alta velocidad (*Audio ${audioLabel}*).`,
+      ``,
+      `📺 *Cómo abrirlo ahora mismo en tu televisor:*`,
+      `1️⃣ Si tenías la película abierta, pulsa *Atrás* para salir de la ficha.`,
+      `2️⃣ Vuelve a entrar al título (espera 2 segundos a que carguen las opciones).`,
+      `3️⃣ Selecciona la *Opción #1* en la parte superior.`,
+      ``,
+      `¡Que disfrutes la función! 🍿`
+    ].join('\n');
+
+    const data = JSON.stringify({ number: cleanPhone, text, delay: 500 });
+    const req = https.request(`${EVOLUTION_API_URL}/message/sendText/${instance}`, {
+      method: 'POST',
+      headers: {
+        'apikey': EVOLUTION_API_KEY,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(data)
+      }
+    }, (res) => {
+      let b = '';
+      res.on('data', c => b += c);
+      res.on('end', () => resolve({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode }));
+    });
+    req.on('error', () => resolve({ ok: false }));
+    req.setTimeout(5000, () => { req.destroy(); resolve({ ok: false }); });
+    req.write(data);
+    req.end();
+  });
+}
+
 function sendAdminVaultGuideWhatsApp({ titleName, seasonLabel, targetId, mediaType, audioLabel, clientPhone }) {
   return new Promise((resolve) => {
     const dmmPath = mediaType === 'series' ? `show/${targetId}` : `movie/${targetId}`;
@@ -223,7 +262,7 @@ module.exports = async (req, res) => {
 
     // 1.8. INYECCIÓN MANUAL DE MAGNET EN BÓVEDA COMPARTIDA (Admin Concierge -> Todos los clientes VIDEM)
     if (action === 'inject_magnet') {
-      const { magnet, infoHash, audioRegion = 'latam', quality = '1080p', fileIdx = null, filename = '', addedBy = 'admin' } = req.body || {};
+      const { magnet, infoHash, audioRegion = 'latam', quality = '1080p', fileIdx = null, filename = '', addedBy = 'admin', notifyPhone = '' } = req.body || {};
       const hash = extractInfoHash(infoHash || magnet);
       if (!hash) {
         return res.status(400).json({ success: false, error: 'Enlace magnet o infoHash inválido (debe contener hash btih de 40 caracteres hexadecimales).' });
@@ -263,6 +302,16 @@ module.exports = async (req, res) => {
       };
       const sbRes = await supabaseVaultRequest('/rest/v1/videm_vault_magnets', 'POST', vaultPayload);
 
+      let clientNotified = false;
+      if (sbRes.ok && notifyPhone) {
+        const waRes = await sendClientVaultReadyWhatsApp({
+          clientPhone: notifyPhone,
+          titleName: vaultPayload.title,
+          audioRegion: vaultPayload.audio_region
+        });
+        clientNotified = Boolean(waRes.ok);
+      }
+
       return res.status(200).json({
         success: true,
         status: 'injected',
@@ -270,8 +319,9 @@ module.exports = async (req, res) => {
         infoHash: hash,
         torrentId: addRes?.id || null,
         savedInSharedVault: sbRes.ok,
+        clientNotified,
         message: sbRes.ok
-          ? `🧲 ¡Magnet cargado en Real-Debrid y guardado en la Bóveda Compartida VIDEM para "${vaultPayload.title}"!`
+          ? `🧲 ¡Magnet cargado en Bóveda Global para "${vaultPayload.title}"!${clientNotified ? ' 💬 Cliente notificado por WhatsApp.' : ''}`
           : `🧲 Magnet cargado en Real-Debrid (ejecuta scripts/supabase_vault_magnets.sql en Supabase para compartirlo con todos los clientes).`
       });
     }

@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.3",
+  version: "1.9.4",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -436,9 +436,9 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
     const isPeerflixRd = /addon\.peerflix\.mov\/realdebrid\//i.test(s?.url || '');
     if (!s || !s.url || /comet\.elfhosted\.com\/playback\//i.test(s.url) || (!isPeerflixRd && /\[rd\s*download\]/i.test(s.name || ''))) continue;
 
-    // Limpiar colas HTML malformadas en enlaces directos y descartar mirrors rotos (okcdn.ru atados a IP y Rumble con audio mutilado/mudo)
+    // Limpiar colas HTML malformadas en enlaces directos y descartar mirrors rotos (okcdn.ru atados a IP, Rumble con audio mutilado, y proxies playnixes/vibuxer que fallan en ExoPlayer)
     s.url = String(s.url).split(/&quot;|"|'/)[0].trim();
-    if (/okcdn\.ru\/.*\/srcIp\/|cdn\.rumble\.cloud|1a-1791\.com/i.test(s.url)) continue;
+    if (/okcdn\.ru\/.*\/srcIp\/|cdn\.rumble\.cloud|1a-1791\.com|playnixes|vibuxer|cGxheW5peGVz|dmlidXhlcg|aHR0cHM6Ly9wbGF5bml4ZXM|aHR0cHM6Ly92aWJ1eGVy/i.test(s.url)) continue;
 
     const fullText = `${s.name || ''} ${s.title || ''} ${s.description || ''} ${s.behaviorHints?.filename || ''}`;
     // Si estamos consultando una película, descartar packs de series infiltrados por palabra clave (ej. "DRAGON BALL Z: Complete 1989-2019 Series" en "Red Dragon")
@@ -1008,8 +1008,11 @@ module.exports = async (req, res) => {
           isLatamWebCastellanoUrl || hasSpainFlag || hasSpainTrackerOrTag || /spanish|español/i.test(lower)
         );
 
-        // 4. Detección de Multi-Audio de plataformas de streaming (Netflix / Amazon WEB-DL)
-        const isStreamingMulti = /nf\.web|amzn\.web|atvp\.web|dsnp\.web/i.test(lower) && (/multi|dual/i.test(lower) || displayTitle.includes('🌎')) && !isLatinoAny && !isCastellano && !hasRussian && !hasPolish && !hasItalian && !hasFrench && !hasGerman && !hasPortuguese && !hasHindi && !hasChineseHardsub;
+        // 4. Detección de Multi-Audio / MultiLang en Real-Debrid (Netflix, Amazon, Paramount+, Apple TV+ o releases MultiLang)
+        const isStreamingMulti = !isFromLatamWeb && (
+          (/multilang|multi[\s._-]*lang|multi[\s._-]*audio/i.test(lower)) ||
+          (/nf\.web|amzn\.web|atvp\.web|dsnp\.web|pmtp\.web/i.test(lower) && (/multi|dual/i.test(lower) || displayTitle.includes('🌎')))
+        ) && !isLatinoAny && !isCastellano && !hasRussian && !hasPolish && !hasItalian && !hasFrench && !hasGerman && !hasPortuguese && !hasHindi && !hasChineseHardsub;
 
         let langTag = '';
         let priority = 0;
@@ -1077,10 +1080,10 @@ module.exports = async (req, res) => {
             bucket = 'other';
           }
         } else if (isStreamingMulti) {
-          langTag = '🌎 MULTI-AUDIO (STREAMING)';
-          priority = 210;
-          bucket = 'original';
-          customNote = '🌎 Multi-Audio Oficial + Subtítulos';
+          langTag = '🌎 MULTI-AUDIO (10 Gbps)';
+          priority = 275; // Por encima de servidores web (WEB) para garantizar apertura instantánea al primer clic
+          bucket = 'multilang';
+          customNote = '🌎 Multi-Audio Real-Debrid (Si inicia en inglés, elige Español en el ícono de Audio 🔊)';
         } else if (!hasRussian && !hasFrench && !hasPolish && !hasItalian && !hasGerman && !hasHindi && !hasChineseHardsub) {
           bucket = 'original';
           customNote = '💬 Audio Original • Activa Subtítulos en Español en el reproductor';
@@ -1217,6 +1220,7 @@ module.exports = async (req, res) => {
       // CURADURÍA CONCIERGE VIP: Máximo 5 opciones balanceadas (Smart TV + Cine Puro + Calidad Media)
       // =========================================================================
       const latinoList = scoredStreams.filter(s => s._bucket === 'latino');
+      const multiLangList = scoredStreams.filter(s => s._bucket === 'multilang');
       const spainList = scoredStreams.filter(s => s._bucket === 'spain');
       const originalList = scoredStreams.filter(s => s._bucket === 'original');
       const fallbackWebList = scoredStreams.filter(s => s._bucket === 'fallback_web');
@@ -1281,14 +1285,14 @@ module.exports = async (req, res) => {
         // Perfil Latinoamérica:
         // Si hay Español Latino verificado (Debrid o MKV directo): Hasta 3 en Latino + 2 en Original
         // Si NO hay Latino verificado: 3 en Original (Smart TV + Calidad Media + 4K) + máximo 1 en Castellano advertido + máximo 1 fallback web si existe
-        if (latinoList.length > 0) {
-          // Separar Debrid confiable (Torrentio/Comet) vs Peerflix (puede tener DMCA "Fichero borrado") vs Web Latino (Addon Latam)
+        if (latinoList.length > 0 || multiLangList.length > 0) {
+          // Separar Debrid confiable (Torrentio/Comet) vs Peerflix (DMCA) vs MultiLang Real-Debrid vs Web Latino (Addon Latam)
           const debridLatino = latinoList.filter(s => (s.name || '').indexOf('(WEB)') === -1);
           const webLatinoRaw = latinoList.filter(s => (s.name || '').indexOf('(WEB)') !== -1);
           const nonPeerflixDebrid = debridLatino.filter(s => !/addon\.peerflix\.mov/i.test(s.url || ''));
           const peerflixDebrid = debridLatino.filter(s => /addon\.peerflix\.mov/i.test(s.url || ''));
 
-          // Validar en paralelo (max 2.0s) los primeros 8 espejos Web Latino siguiendo 302 para descartar 403/404/502/HTML antes de llegar al TV
+          // Validar en paralelo (max 2.5s) los primeros 8 espejos Web Latino siguiendo 302 para descartar 403/404/502/HTML antes de llegar al TV
           let webLatino = webLatinoRaw;
           if (nonPeerflixDebrid.length === 0 && webLatinoRaw.length > 0) {
             const toProbe = webLatinoRaw.slice(0, 8);
@@ -1300,22 +1304,34 @@ module.exports = async (req, res) => {
           if (nonPeerflixDebrid.length > 0) {
             curated = [
               ...pickDiverseResolutions(nonPeerflixDebrid, 2),
+              ...multiLangList.slice(0, 1),
               ...peerflixDebrid.slice(0, 1),
               ...pickDiverseResolutions(originalList, 2)
-            ];
+            ].slice(0, 5);
+          } else if (multiLangList.length > 0) {
+            // MultiLang Real-Debrid (10 Gbps) SIEMPRE en #1 (cero fallos al primer clic), seguido de respaldo Latino Web vivo y Original
+            curated = [
+              ...pickDiverseResolutions(multiLangList, 2),
+              ...webLatino.slice(0, 1),
+              ...pickDiverseResolutions(originalList, 2)
+            ].slice(0, 5);
           } else if (peerflixDebrid.length > 0) {
-            // Limitar Peerflix a 1 opción y garantizar SIEMPRE respaldo Latino Web VIVO (sin 403) + Multi-Audio/Original Real-Debrid
+            // Limitar Peerflix a 1 opción y garantizar SIEMPRE respaldo Latino Web VIVO (sin 403) + Original Real-Debrid
             curated = [
               ...peerflixDebrid.slice(0, 1),
               ...webLatino.slice(0, 1),
               ...pickDiverseResolutions(originalList, 3)
             ];
           } else {
+            // Solo hay Audio Latino en servidores web gratuitos (pueden cortarse a mitad de capítulo):
+            // #1 Real-Debrid 10 Gbps (cero cortes garantizado) + #2 Audio Latino (Web Alterno) + #3 Real-Debrid + #4 segundo Web + #5 Audio España Real-Debrid
             curated = [
-              ...webLatino.slice(0, 2),
-              ...pickDiverseResolutions(originalList, 2),
+              ...pickDiverseResolutions(originalList, 1),
+              ...webLatino.slice(0, 1),
+              ...pickDiverseResolutions(originalList, 2).slice(1),
+              ...webLatino.slice(1, 2),
               ...spainList.slice(0, 1)
-            ];
+            ].slice(0, 5);
           }
         } else {
           curated = [

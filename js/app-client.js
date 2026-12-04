@@ -469,6 +469,8 @@ async function searchVaultTitles(query) {
       return;
     }
 
+    const audioBtnLabel = activeClient?.audioRegion === 'es' ? '🔊 Cargar en Castellano' : '🔊 Cargar en Audio Latino';
+
     container.innerHTML = results.map(item => {
       const safeTitle = item.title.replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const seasonSelectHtml = item.type === 'series'
@@ -490,7 +492,7 @@ async function searchVaultTitles(query) {
           ${seasonSelectHtml}
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button id="btnVault_${item.tmdbId}" class="btn-inject-title" style="flex:1;" onclick="requestTitleToVault('${item.tmdbId}', '${item.type}', '${safeTitle}')">
-              <span>⚡ Cargar en Bóveda</span>
+              <span>${audioBtnLabel}</span>
             </button>
             <button type="button" onclick="requestTechnicalCare('${item.tmdbId}', '${item.type}', '${safeTitle}')" title="Solicitar atención técnica o calibración de audio al Conserje" style="background: rgba(0,240,255,0.07); border: 1px solid rgba(0,240,255,0.25); color: #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer;">
               🔧 Atención Técnica
@@ -563,14 +565,14 @@ async function requestTitleToVault(tmdbId, type, titleName) {
     } else {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = '<span>⚡ Cargar en Bóveda</span>';
+        btn.innerHTML = `<span>${preferredAudio === 'castellano' ? '🔊 Cargar en Castellano' : '🔊 Cargar en Audio Latino'}</span>`;
       }
       showAppToast('🔧 ' + (data.error || 'No se pudo cargar automáticamente. Usa Atención Técnica.'));
     }
   } catch (e) {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<span>⚡ Cargar en Bóveda</span>';
+      btn.innerHTML = `<span>${preferredAudio === 'castellano' ? '🔊 Cargar en Castellano' : '🔊 Cargar en Audio Latino'}</span>`;
     }
     showAppToast('🔧 Error de conexión. Usa el botón Atención Técnica para avisar al Conserje.');
   }

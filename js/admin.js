@@ -1492,6 +1492,71 @@ function triggerPwaInstall() {
   deferredPrompt = null;
 }
 
+async function submitManualVaultMagnet() {
+  const imdbId = (document.getElementById('vaultImdbId')?.value || '').trim();
+  const titleName = (document.getElementById('vaultTitleName')?.value || '').trim();
+  const type = document.getElementById('vaultMediaType')?.value || 'movie';
+  const audioRegion = document.getElementById('vaultAudioRegion')?.value || 'latam';
+  const quality = document.getElementById('vaultQuality')?.value || '1080p';
+  const seasonEpRaw = (document.getElementById('vaultSeasonEp')?.value || '').trim();
+  const magnet = (document.getElementById('vaultMagnetUri')?.value || '').trim();
+  const btn = document.getElementById('btnSubmitVaultMagnet');
+  const fb = document.getElementById('vaultMagnetFeedback');
+
+  if (!imdbId || !titleName || !magnet) {
+    showToast('⚠️ Completa IMDb ID, Título y enlace Magnet');
+    return;
+  }
+
+  let season = null;
+  let episode = null;
+  if (type === 'series' && seasonEpRaw) {
+    const m = seasonEpRaw.match(/(\d+)\s*[xXeE:]\s*(\d+)/);
+    if (m) {
+      season = parseInt(m[1], 10);
+      episode = parseInt(m[2], 10);
+    } else if (/^\d+$/.test(seasonEpRaw)) {
+      season = parseInt(seasonEpRaw, 10);
+    }
+  }
+
+  if (btn) btn.disabled = true;
+  if (fb) fb.textContent = '⏳ Inyectando magnet en Real-Debrid y Bóveda Compartida...';
+
+  try {
+    const res = await fetch('/api/request-title', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'inject_magnet',
+        imdbId,
+        titleName,
+        type,
+        season,
+        episode,
+        audioRegion,
+        quality,
+        magnet,
+        addedBy: 'admin_console'
+      })
+    });
+    const data = await res.json();
+    if (data.success) {
+      if (fb) fb.textContent = data.message;
+      showToast(data.message);
+      document.getElementById('vaultMagnetUri').value = '';
+    } else {
+      if (fb) fb.textContent = '❌ ' + (data.error || 'Error inyectando magnet');
+      showToast('❌ ' + (data.error || 'Error inyectando magnet'));
+    }
+  } catch (err) {
+    if (fb) fb.textContent = '❌ Error de red: ' + err.message;
+    showToast('❌ Error de red');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   checkExistingAuth();
 });

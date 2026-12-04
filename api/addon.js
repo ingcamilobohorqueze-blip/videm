@@ -381,7 +381,65 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
     return null;
   };
 
-  const [resTPrimary, resTSecondary, resPeerflix, resComet, resTdb, resLatam, resTGlobal, movieMeta] = await Promise.all([
+  // 9. Bóveda Compartida VIDEM en Supabase (magnets validados por admin/concierge disponibles para TODOS los clientes)
+  const querySharedVaultStreams = async () => {
+    const cleanFull = id.replace(/\.json$/i, '');
+    const parts = cleanFull.split(':');
+    const baseImdb = parts[0];
+    if (!baseImdb || !baseImdb.startsWith('tt')) return [];
+    const reqSeason = parts[1] ? parseInt(parts[1], 10) : null;
+    const reqEp = parts[2] ? parseInt(parts[2], 10) : null;
+
+    return new Promise((resolve) => {
+      const url = `${SUPABASE_URL}/rest/v1/videm_vault_magnets?imdb_id=eq.${encodeURIComponent(baseImdb)}&active=eq.true&select=*`;
+      const req = https.get(url, {
+        headers: {
+          'apikey': SUPABASE_KEY,
+          'Authorization': 'Bearer ' + SUPABASE_KEY
+        }
+      }, (r) => {
+        let d = '';
+        r.on('data', c => d += c);
+        r.on('end', () => {
+          try {
+            const rows = JSON.parse(d);
+            if (!Array.isArray(rows)) return resolve([]);
+            const matched = rows.filter(row => {
+              if (type === 'series' && reqSeason !== null) {
+                if (row.season !== null && Number(row.season) !== reqSeason) return false;
+                if (row.episode !== null && reqEp !== null && Number(row.episode) !== reqEp) return false;
+              }
+              return row.info_hash && /^[a-f0-9]{40}$/i.test(row.info_hash);
+            });
+            const streams = matched.map(row => {
+              const hash = row.info_hash.toLowerCase();
+              const fname = row.filename || `${row.title || baseImdb}.mkv`;
+              const fidx = row.file_idx !== null && row.file_idx !== undefined ? row.file_idx : 'null';
+              const langLabel = row.audio_region === 'latam'
+                ? 'Audio Latino Dual-Lat 🇲🇽 (Bóveda VIDEM)'
+                : row.audio_region === 'es'
+                  ? 'Castellano España 🇪🇸 (Bóveda VIDEM)'
+                  : 'Audio Original (Bóveda VIDEM)';
+              return {
+                name: `[RD+] VIDEM Bóveda ${row.quality || '1080p'}`,
+                title: `${fname}\n${langLabel}`,
+                url: `https://torrentio.strem.fun/resolve/realdebrid/${token}/${hash}/null/${fidx}/${encodeURIComponent(fname)}`,
+                behaviorHints: {
+                  bingeGroup: `videm-vault|${hash}`,
+                  filename: fname
+                }
+              };
+            });
+            resolve(streams);
+          } catch (e) { resolve([]); }
+        });
+      });
+      req.on('error', () => resolve([]));
+      req.setTimeout(1800, () => { req.destroy(); resolve([]); });
+    });
+  };
+
+  const [resTPrimary, resTSecondary, resPeerflix, resComet, resTdb, resLatam, resTGlobal, movieMeta, vaultStreams] = await Promise.all([
     queryJsonUrl(urlTorrentioPrimary, 4000),
     queryJsonUrl(urlTorrentioSecondary, 4000),
     queryJsonUrl(urlPeerflix, 4000),
@@ -389,7 +447,8 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
     queryJsonUrl(urlTorrentsDb, 3800),
     (isDemo || region === 'latam') ? queryAddonLatamCached() : Promise.resolve({ streams: [] }),
     (isDemo || region === 'latam') ? queryJsonUrl(urlTorrentioGlobal, 4000) : Promise.resolve({ streams: [] }),
-    queryMovieMetaCached()
+    queryMovieMetaCached(),
+    querySharedVaultStreams()
   ]);
 
   // Extraer hashes confirmados en caché Real-Debrid desde Comet (cachedOnly: true)
@@ -418,6 +477,7 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
   });
 
   let combined = [
+    ...(vaultStreams || []),
     ...(resTPrimary.streams || []),
     ...(normalizedPeerflixStreams),
     ...(resLatam.streams || []),

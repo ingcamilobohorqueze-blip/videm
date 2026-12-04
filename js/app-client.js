@@ -126,8 +126,8 @@ function showClientDashboard() {
   // Refrescar en segundo plano fecha de vencimiento y bonos reales desde Supabase crm_clients
   refreshClientProfileLive();
 
-  // Pre-load default popular search
-  searchVaultTitles('Acción');
+  // Mantener Bóveda Concierge limpia al iniciar (sin precargar ejemplos que den sensación de audios faltantes)
+  renderVaultEmptyState();
 }
 
 function getEffectiveReferralCode() {
@@ -432,9 +432,24 @@ async function handleLinkTvDevice() {
 
 // Vault Title Search & Injection
 let searchDebounce = null;
+function renderVaultEmptyState() {
+  const container = document.getElementById('vaultResultsContainer');
+  if (!container) return;
+  container.innerHTML = `
+    <div style="grid-column: 1 / -1; text-align:center; padding: 14px 10px; color: var(--text-dim); font-size: 0.78rem; background: rgba(255,255,255,0.02); border: 1px dashed rgba(255,255,255,0.08); border-radius: 10px;">
+      🎬 Tu catálogo 4K con Audio Latino ya está activo en tu televisor.<br>
+      Si algún día no encuentras un título puntual, búscalo arriba y lo cargamos para ti.
+    </div>
+  `;
+}
+
 function handleVaultSearchInput(e) {
   clearTimeout(searchDebounce);
   const q = e.target.value.trim();
+  if (q.length === 0) {
+    renderVaultEmptyState();
+    return;
+  }
   if (q.length < 2) return;
   searchDebounce = setTimeout(() => searchVaultTitles(q), 450);
 }
@@ -475,10 +490,10 @@ async function searchVaultTitles(query) {
           ${seasonSelectHtml}
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button id="btnVault_${item.tmdbId}" class="btn-inject-title" style="flex:1;" onclick="requestTitleToVault('${item.tmdbId}', '${item.type}', '${safeTitle}')">
-              <span>🔊 Activar Audio Latino</span>
+              <span>⚡ Cargar en Bóveda</span>
             </button>
-            <button type="button" onclick="reportTitleIssue('${item.tmdbId}', '${item.type}', '${safeTitle}')" title="Reportar problema de audio o subtítulos al Conserje" style="background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.14); color: var(--text-muted); border-radius: 8px; padding: 6px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer;">
-              ⚠️ Reportar
+            <button type="button" onclick="requestTechnicalCare('${item.tmdbId}', '${item.type}', '${safeTitle}')" title="Solicitar atención técnica o calibración de audio al Conserje" style="background: rgba(0,240,255,0.07); border: 1px solid rgba(0,240,255,0.25); color: #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer;">
+              🔧 Atención Técnica
             </button>
           </div>
         </div>
@@ -490,7 +505,7 @@ async function searchVaultTitles(query) {
   }
 }
 
-function reportTitleIssue(tmdbId, type, titleName) {
+function requestTechnicalCare(tmdbId, type, titleName) {
   const seasonSel = document.getElementById(`seasonSel_${tmdbId}`);
   const seasonTxt = (type === 'series' && seasonSel) ? ` (Temporada ${seasonSel.value})` : '';
   const isClientSpain = (
@@ -498,7 +513,8 @@ function reportTitleIssue(tmdbId, type, titleName) {
     (activeClient?.plan && activeClient.plan.includes('€'))
   );
   const waDest = isClientSpain ? '34746057776' : '573015568904';
-  const msg = `Hola VIDEM VIP, quiero reportar un tema de audio/subtítulos o solicitar doblaje para: "${titleName}"${seasonTxt} (${type === 'series' ? 'Serie' : 'Película'}).`;
+  const prefAudio = activeClient?.audioRegion === 'es' ? 'Castellano (España)' : 'Español Latino';
+  const msg = `Hola VIDEM VIP, solicito atención técnica / carga en bóveda (${prefAudio}) para: "${titleName}"${seasonTxt} (${type === 'series' ? 'Serie' : 'Película'}).`;
   window.open(`https://wa.me/${waDest}?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
@@ -507,12 +523,13 @@ async function requestTitleToVault(tmdbId, type, titleName) {
   const season = (type === 'series' && seasonSel) ? parseInt(seasonSel.value, 10) : 1;
   const seasonLabel = type === 'series' ? ` T${season}` : '';
   const btn = document.getElementById(`btnVault_${tmdbId}`);
+  const preferredAudio = activeClient?.audioRegion === 'es' ? 'castellano' : 'latino';
 
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<span>⏳ Buscando Audio Latino...</span>';
+    btn.innerHTML = '<span>⏳ Buscando en Nube 10 Gbps...</span>';
   }
-  showAppToast(`⏳ Buscando Audio Latino en 10 Gbps para "${titleName}${seasonLabel}"...`);
+  showAppToast(`⏳ Buscando y cargando "${titleName}${seasonLabel}" en nuestra nube privada...`);
 
   try {
     const res = await fetch('/api/request-title', {
@@ -524,6 +541,7 @@ async function requestTitleToVault(tmdbId, type, titleName) {
         type,
         season,
         titleName,
+        preferredAudio,
         phone: activeClient?.phone,
         rdToken: activeClient?.rdToken
       })
@@ -531,27 +549,30 @@ async function requestTitleToVault(tmdbId, type, titleName) {
     const data = await res.json();
 
     if (data.success && data.status === 'cached') {
-      if (btn) btn.innerHTML = '<span>✅ Activado en Nube</span>';
-      showAppToast(data.message || `🔊 "${titleName}${seasonLabel}" activado en Audio Latino.`);
+      if (btn) btn.innerHTML = '<span>✅ Listo en tu Bóveda</span>';
+      showAppToast(data.message || `🔊 "${titleName}${seasonLabel}" cargado en nuestra nube privada.`);
     } else if (data.success) {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = '<span>🎩 Pedir a Conserje</span>';
+        btn.innerHTML = '<span>🔧 Pedir a Conserje</span>';
+        if (data.waUrl) {
+          btn.onclick = () => window.open(data.waUrl, '_blank');
+        }
       }
-      showAppToast(data.message || `🎩 Solicitud enviada a tu Conserje.`);
+      showAppToast(data.message || `🔧 No apareció copia automática. Toca "Pedir a Conserje" para cargarlo manualmente.`);
     } else {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = '<span>🔊 Activar Audio Latino</span>';
+        btn.innerHTML = '<span>⚡ Cargar en Bóveda</span>';
       }
-      showAppToast('⚠️ ' + (data.error || 'No se pudo procesar automáticamente. Usa el botón Reportar.'));
+      showAppToast('🔧 ' + (data.error || 'No se pudo cargar automáticamente. Usa Atención Técnica.'));
     }
   } catch (e) {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<span>🔊 Activar Audio Latino</span>';
+      btn.innerHTML = '<span>⚡ Cargar en Bóveda</span>';
     }
-    showAppToast('⚠️ Error de conexión. Usa el botón ⚠️ Reportar para avisar al Conserje.');
+    showAppToast('🔧 Error de conexión. Usa el botón Atención Técnica para avisar al Conserje.');
   }
 }
 

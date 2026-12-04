@@ -286,17 +286,22 @@ module.exports = async (req, res) => {
         ...(tDb?.streams || [])
       ].filter(s => s && s.infoHash);
 
-      // Calificar candidatos: priorizar Audio Latino / Dual-Lat real y descartar francés/ruso/VOSTFR
+      // Calificar candidatos:
+      // - Si action === 'request_audio': exigir Audio Latino / Castellano / Multi-Audio.
+      // - Si action === 'request_vault' (Solicitar Título completo): priorizar Latino/Castellano, pero aceptar copia 4K/1080p limpia en idioma original si no hay doblaje.
+      const isTitleRequest = action === 'request_vault';
       const scored = allCandidates.map(s => {
         const text = `${s.name || ''} ${s.title || ''} ${s.description || ''}`.toLowerCase();
         let score = 0;
         const isBadLang = /[а-яА-ЯёЁ]|rutracker|vostfr|\bfrench\b|truefrench/i.test(text);
         if (isBadLang) return { s, score: -999 };
 
-        if (/dual[\s._-]*lat|audio[\s._-]*lat|latino|es-419|cinecalidad|pelisenhd|hackstore/i.test(text)) score += 100;
+        if (/dual[\s._-]*lat|audio[\s._-]*lat|latino|es-419|\blat\b|cinecalidad|pelisenhd|hackstore/i.test(text)) score += 100;
         else if (isSpain && /castellano|es-es|\besp\b|mejortorrent|wolfmax|dontorrent/i.test(text)) score += 100;
         else if (/multi|dual/i.test(text)) score += 35;
+        else if (isTitleRequest) score += 20;
 
+        if (score <= 0) return { s, score: 0 };
         if (/2160p|\b4k\b/i.test(text)) score += 15;
         else if (/1080p/i.test(text)) score += 12;
         if (/complete|season|temporada|s0\d|s\d\d/i.test(text) && mediaType === 'series') score += 10;

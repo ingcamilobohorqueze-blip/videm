@@ -469,7 +469,7 @@ async function searchVaultTitles(query) {
       return;
     }
 
-    const audioBtnLabel = activeClient?.audioRegion === 'es' ? '🔊 Cargar en Castellano' : '🔊 Cargar en Audio Latino';
+    const audioBtnLabel = activeClient?.audioRegion === 'es' ? '🔊 Solicitar Castellano' : '🔊 Solicitar Audio Latino';
 
     container.innerHTML = results.map(item => {
       const safeTitle = item.title.replace(/'/g, "\\'").replace(/"/g, '&quot;');
@@ -491,10 +491,13 @@ async function searchVaultTitles(query) {
           </div>
           ${seasonSelectHtml}
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button id="btnVault_${item.tmdbId}" class="btn-inject-title" style="flex:1;" onclick="requestTitleToVault('${item.tmdbId}', '${item.type}', '${safeTitle}')">
+            <button id="btnTitle_${item.tmdbId}" class="btn-inject-title" style="flex:1; min-width:125px;" onclick="requestTitleToVault('${item.tmdbId}', '${item.type}', '${safeTitle}', 'title')">
+              <span>🎬 Solicitar Título</span>
+            </button>
+            <button id="btnAudio_${item.tmdbId}" type="button" onclick="requestTitleToVault('${item.tmdbId}', '${item.type}', '${safeTitle}', 'audio')" style="flex:1; min-width:135px; background: rgba(245,166,35,0.12); border: 1px solid rgba(245,166,35,0.38); color: #F5A623; border-radius: 8px; padding: 7px 10px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
               <span>${audioBtnLabel}</span>
             </button>
-            <button type="button" onclick="requestTechnicalCare('${item.tmdbId}', '${item.type}', '${safeTitle}')" title="Solicitar atención técnica o calibración de audio al Conserje" style="background: rgba(0,240,255,0.07); border: 1px solid rgba(0,240,255,0.25); color: #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 0.74rem; font-weight: 600; cursor: pointer;">
+            <button type="button" onclick="requestTechnicalCare('${item.tmdbId}', '${item.type}', '${safeTitle}')" title="Solicitar atención técnica o calibración al Conserje" style="width:100%; background: rgba(0,240,255,0.06); border: 1px solid rgba(0,240,255,0.22); color: #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 0.73rem; font-weight: 600; cursor: pointer;">
               🔧 Atención Técnica
             </button>
           </div>
@@ -520,16 +523,20 @@ function requestTechnicalCare(tmdbId, type, titleName) {
   window.open(`https://wa.me/${waDest}?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
-async function requestTitleToVault(tmdbId, type, titleName) {
+async function requestTitleToVault(tmdbId, type, titleName, mode = 'audio') {
   const seasonSel = document.getElementById(`seasonSel_${tmdbId}`);
   const season = (type === 'series' && seasonSel) ? parseInt(seasonSel.value, 10) : 1;
   const seasonLabel = type === 'series' ? ` T${season}` : '';
-  const btn = document.getElementById(`btnVault_${tmdbId}`);
+  const isTitleMode = mode === 'title';
+  const btn = document.getElementById(isTitleMode ? `btnTitle_${tmdbId}` : `btnAudio_${tmdbId}`);
   const preferredAudio = activeClient?.audioRegion === 'es' ? 'castellano' : 'latino';
+  const defaultBtnLabel = isTitleMode
+    ? '🎬 Solicitar Título'
+    : (preferredAudio === 'castellano' ? '🔊 Solicitar Castellano' : '🔊 Solicitar Audio Latino');
 
   if (btn) {
     btn.disabled = true;
-    btn.innerHTML = '<span>⏳ Buscando en Nube 10 Gbps...</span>';
+    btn.innerHTML = `<span>${isTitleMode ? '⏳ Buscando título...' : '⏳ Buscando audio...'}</span>`;
   }
   showAppToast(`⏳ Buscando y cargando "${titleName}${seasonLabel}" en nuestra nube privada...`);
 
@@ -538,7 +545,7 @@ async function requestTitleToVault(tmdbId, type, titleName) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        action: 'request_audio',
+        action: isTitleMode ? 'request_vault' : 'request_audio',
         tmdbId,
         type,
         season,
@@ -552,7 +559,7 @@ async function requestTitleToVault(tmdbId, type, titleName) {
 
     if (data.success && data.status === 'cached') {
       if (btn) btn.innerHTML = '<span>✅ Listo en tu Bóveda</span>';
-      showAppToast(data.message || `🔊 "${titleName}${seasonLabel}" cargado en nuestra nube privada.`);
+      showAppToast(data.message || `✅ "${titleName}${seasonLabel}" cargado en nuestra nube privada.`);
     } else if (data.success) {
       if (btn) {
         btn.disabled = false;
@@ -565,14 +572,14 @@ async function requestTitleToVault(tmdbId, type, titleName) {
     } else {
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = `<span>${preferredAudio === 'castellano' ? '🔊 Cargar en Castellano' : '🔊 Cargar en Audio Latino'}</span>`;
+        btn.innerHTML = `<span>${defaultBtnLabel}</span>`;
       }
       showAppToast('🔧 ' + (data.error || 'No se pudo cargar automáticamente. Usa Atención Técnica.'));
     }
   } catch (e) {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = `<span>${preferredAudio === 'castellano' ? '🔊 Cargar en Castellano' : '🔊 Cargar en Audio Latino'}</span>`;
+      btn.innerHTML = `<span>${defaultBtnLabel}</span>`;
     }
     showAppToast('🔧 Error de conexión. Usa el botón Atención Técnica para avisar al Conserje.');
   }

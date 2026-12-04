@@ -506,15 +506,16 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
       continue;
     }
     // Si estamos consultando una película con año oficial conocido, descartar remakes/versiones de otro año (ej. Batman 1989 en 2022)
-    // y también descartar películas completamente ajenas del mismo año (ej. "Chlapec / The Child (2026)(CZ/ES)" infiltrada en "The Cat in the Hat (2026)")
-    if (type === 'movie' && movieMeta?.year) {
+    // Excluir nuestra Bóveda Compartida VIDEM (ya validada por IMDb ID exacto) y dar tolerancia de ±2 años (ej. Cinema Paradiso 1988 vs estreno US 1990 en Cinemeta)
+    const isFromSharedVault = String(s?.behaviorHints?.bingeGroup || '').startsWith('videm-vault|');
+    if (type === 'movie' && movieMeta?.year && !isFromSharedVault) {
       const releaseHeader = `${(s.title || s.description || '').split('\n')[0] || ''} ${s.behaviorHints?.filename || ''}`;
       const yearMatches = releaseHeader.match(/\b(19\d{2}|20[0-3]\d)\b/g);
       if (yearMatches && yearMatches.length > 0) {
         const titleYears = new Set((movieMeta.name.match(/\b(19\d{2}|20[0-3]\d)\b/g) || []).map(Number));
         const candidateYears = yearMatches.map(Number).filter(y => !titleYears.has(y));
         if (candidateYears.length > 0) {
-          const hasMatchingYear = candidateYears.some(y => Math.abs(y - movieMeta.year) <= 1);
+          const hasMatchingYear = candidateYears.some(y => Math.abs(y - movieMeta.year) <= 2);
           if (!hasMatchingYear) continue;
         }
       }
@@ -1417,8 +1418,8 @@ module.exports = async (req, res) => {
         sendJson(200, {
           streams: [
             {
-              name: "⏳ VIDEM • PRÓXIMAMENTE",
-              title: `🎬 ESTADO: PRÓXIMAMENTE / SIN COPIA DIGITAL HD AÚN\nEste título aún está en cines, pendiente de lanzamiento digital oficial o sin copia verificada en alta definición.\n✨ Aparecerá aquí automáticamente en cuanto se libere la versión oficial. Consultas: ${waContact}.`,
+              name: "⏳ VIDEM • BAJO PEDIDO",
+              title: `🎬 ESTADO: EN CINES O SIN COPIA OFICIAL CARGADA AÚN\nEste título aún está en cines o todavía no cuenta con una copia oficial cargada en nuestra bóveda.\n✨ Puedes solicitarlo en tu App VIDEM (videm.tv/app) o escribirnos al ${waContact}.`,
               url: 'https://videm.tv/assets/logo-reveal-laser-16x9-1080p.webm'
             }
           ]

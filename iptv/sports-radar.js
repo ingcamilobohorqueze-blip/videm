@@ -6,6 +6,7 @@
  */
 
 const http = require('http');
+const https = require('https');
 const config = require('./config');
 
 const { host: TREX_HOST, port: TREX_PORT, username: TREX_USER, password: TREX_PASS } = config.credentials;
@@ -28,7 +29,7 @@ const EVENT_CATEGORY_LIST = [
 ];
 const EVENT_CATEGORY_IDS = new Set(EVENT_CATEGORY_LIST);
 
-function fetchEventCategoryStreams(catId, timeoutMs = 4500) {
+function fetchEventCategoryStreams(catId, timeoutMs = 3500) {
   return new Promise((resolve) => {
     const req = http.get({
       host: TREX_HOST,
@@ -56,7 +57,7 @@ async function fetchVipEventStreamsFast() {
   return batches.flat();
 }
 
-const EXCLUSION_RX = /NO EVENT|OFFLINE|ENDED\b|^END\s*[\|:]|\|\s*END\s*\||#####|\bINFO\b|\b24\/7\b|\bUFC\s*\|\s*EVENT\b|WOMEN|FEMENIN|U17|U18|U19|U20|U21|U23|YOUTH|COLLEGE|NCAA|HOCKEY|VOLLEY|CURLING|RUGBY|CRICKET|DARTS|SNOOKER|POOL|BASEBALL|SOFTBALL|BASKET|B[ÀÁA]SQUET|BALONCESTO|NBA|NHL|NFL|MLB|TENNIS|GOLF|SEYCHELLES|ST\.\s*KITTS|TRINIDAD|TOBAGO|MAURITANIA|KENYA|TANZANIA|GHANA|NIGERIA|UGANDA|ZAMBIA|ETHIOPIA|MALTA|BAHRAIN|KUWAIT|SINGAPORE|BANGLADESH|ARMENIA|AZERBAIJAN|BELARUS|JUVENTUD|FUTSAL|REPLAY|REPETICI[ÓO]N|LALIGA\s*SHOW|PROGRAMA\s*#|#\d+\s|HIGHLIGHTS|RESUMEN|PODCAST|PRESS\s*CONFERENCE|WEIGH-IN|PESAJE|PREVIEW\s*SHOW/i;
+const EXCLUSION_RX = /NO EVENT|OFFLINE|ENDED\b|^END\s*[\|:]|\|\s*END\s*\||#####|\bINFO\b|\b24\/7\b|\bUFC\s*\|\s*EVENT\b|WOMEN|FEMENIN|U17|U18|U19|U20|U21|U23|YOUTH|COLLEGE|NCAA|HOCKEY|VOLLEY|CURLING|RUGBY|CRICKET|DARTS|SNOOKER|POOL|BASEBALL|SOFTBALL|BASKET|B[ÀÁA]SQUET|BALONCESTO|NBA|NHL|NFL|MLB|TENNIS|GOLF|SEYCHELLES|ST\.\s*KITTS|TRINIDAD|TOBAGO|MAURITANIA|KENYA|TANZANIA|GHANA|NIGERIA|UGANDA|ZAMBIA|ETHIOPIA|MALTA|BAHRAIN|KUWAIT|SINGAPORE|BANGLADESH|ARMENIA|AZERBAIJAN|BELARUS|TURKS\s*AND\s*CAICOS|SIERRA\s*LEONE|SENSHI|KICKBOXING|JUVENTUD|FUTSAL|REPLAY|REPETICI[ÓO]N|LALIGA\s*SHOW|PROGRAMA\s*#|#\d+\s|HIGHLIGHTS|RESUMEN|PODCAST|PRESS\s*CONFERENCE|WEIGH-IN|PESAJE|PREVIEW\s*SHOW/i;
 
 function classifyEventDateWindow(rawName) {
   // Ventana de próximas 24 horas en Colombia (HOY + MAÑANA)
@@ -315,7 +316,46 @@ function scoreStream(s) {
   return score;
 }
 
-function checkStreamQuick(id, timeoutMs = 1400) {
+function probeVideoBytes(urlStr, timeoutMs = 1800) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (val) => { if (!settled) { settled = true; resolve(val); } };
+    try {
+      const u = new URL(urlStr);
+      const mod = u.protocol === 'https:' ? https : http;
+      const req = mod.get(urlStr, {
+        headers: { 'User-Agent': config.userAgent },
+        timeout: timeoutMs
+      }, (res) => {
+        if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+          const nextUrl = res.headers.location;
+          res.destroy();
+          if (nextUrl.includes('black.ts')) return finish(false);
+          return probeVideoBytes(nextUrl, timeoutMs).then(finish);
+        }
+        if (res.statusCode !== 200) {
+          res.destroy();
+          return finish(false);
+        }
+        res.on('data', (chunk) => {
+          res.destroy();
+          if (!chunk || chunk.length === 0) return finish(false);
+          const isTs = chunk[0] === 0x47;
+          const isHls = chunk.slice(0, 7).toString('utf8') === '#EXTM3U';
+          finish(isTs || isHls);
+        });
+        res.on('end', () => finish(false));
+        res.on('error', () => finish(false));
+      });
+      req.on('error', () => finish(false));
+      req.on('timeout', () => { req.destroy(); finish(false); });
+    } catch (e) {
+      finish(false);
+    }
+  });
+}
+
+function checkStreamQuick(id, timeoutMs = 1800) {
   return new Promise((resolve) => {
     const req = http.get({
       host: TREX_HOST,
@@ -326,7 +366,10 @@ function checkStreamQuick(id, timeoutMs = 1400) {
     }, (res) => {
       const loc = res.headers.location || '';
       res.destroy();
-      resolve(res.statusCode === 302 && loc.length > 0 && !loc.includes('black.ts'));
+      if (res.statusCode !== 302 || !loc || loc.includes('black.ts')) {
+        return resolve(false);
+      }
+      probeVideoBytes(loc, timeoutMs).then(resolve);
     });
     req.on('error', () => resolve(false));
     req.on('timeout', () => { req.destroy(); resolve(false); });
@@ -420,12 +463,16 @@ async function optimizeAndVerifyVipEvents(streams, maxEvents = 12) {
   const events = detectVipEvents(streams, maxEvents);
   if (events.length === 0) return [];
 
-  // Verificar en paralelo la señal primaria (y promover respaldo si falla)
+  // Verificar en paralelo la señal primaria (solo eventos de HOY; los de MAÑANA aún no emiten video)
   await Promise.all(events.map(async (ev) => {
-    const okPrimary = await checkStreamQuick(ev.primaryStream.stream_id, 1400);
+    if (ev.dayTag === 'tomorrow') {
+      ev.verifiedLive = false;
+      return;
+    }
+    const okPrimary = await checkStreamQuick(ev.primaryStream.stream_id, 1200);
     ev.verifiedLive = okPrimary;
     if (!okPrimary && ev.backupStream) {
-      const okBackup = await checkStreamQuick(ev.backupStream.stream_id, 1400);
+      const okBackup = await checkStreamQuick(ev.backupStream.stream_id, 1200);
       if (okBackup) {
         const tmp = ev.primaryStream;
         ev.primaryStream = ev.backupStream;

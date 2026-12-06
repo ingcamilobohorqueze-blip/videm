@@ -16,6 +16,7 @@ const EVENT_CATEGORY_LIST = [
   '2436', // US| SOCCER PPV
   '2456', // ES| SOCCER PPV
   '2460', // LAT| ARG FANATIZ PPV
+  '2221', // LAT| FANATIZ PPV (Liga BetPlay Colombia & Sudamérica)
   '2368', // LAT| VIX PPV MEXICO
   '1520', // ES| DAZN PPV
   '1521', // US| DAZN PPV
@@ -235,6 +236,14 @@ function extractColombiaTime(rawName) {
     return format12hCO((h * 60 + min) - 5 * 60);
   }
 
+  // 2d. Formato Fanatiz "(2026-12-05 19:00:05)" (EST = hora Colombia)
+  const mFanatiz = text.match(/\(\d{4}-\d{2}-\d{2}\s+(\d{1,2}):(\d{2})(?::\d{2})?\)/);
+  if (mFanatiz) {
+    const h = parseInt(mFanatiz[1], 10);
+    const min = parseInt(mFanatiz[2], 10);
+    return format12hCO(h * 60 + min);
+  }
+
   // 3. Formato UEFA europeo sin TZ explícita: "17:45pm" o "20:00pm" (CET/GMT europeo)
   const mEuro = text.match(/\b(1[3-9]|2[0-3]):(\d{2})(?:pm)?\b/i);
   if (mEuro) {
@@ -264,6 +273,8 @@ function cleanEventTitle(rawName) {
     .replace(/\|\s*8K EXCLUSIVE/gi, '')
     .replace(/\|\s*(US|ES|UK|SE|DK|NO|CA|MX|ARG):\s*[^|]+$/gi, '')
     .replace(/^US\s*\([^)]+\)\s*\|\s*/i, '')
+    .replace(/^\(Fanatiz\s*\d+\)\s*\|\s*/i, '')
+    .replace(/\(\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}(?::\d{2})?\)/g, '')
     .replace(/^(LIVE|NEXT)\s*\|\s*/i, '')
     .replace(/^LIVE\s+EVENT\s*\d*\s*[-|:]\s*/i, '')
     .replace(/\|\s*(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}:\d{2}\s*(?:AM|PM)?\s*(?:\(?\b(?:GMT|UTC|BST|CET|CEST|EST|EDT|ET|CST|CDT|PST|PDT)\b\)?)\s*(?:\([^)]+\))?/gi, '')

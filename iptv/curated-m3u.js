@@ -380,7 +380,7 @@ function buildCleanM3U(streams, format = config.streamOptions.defaultFormat, inc
           return sc;
         };
         ppvStreams = streams
-          .filter(s => ['2460', '2028', '2202'].includes(String(s.category_id)) && isLivePpvEvent(s.name))
+          .filter(s => ['2221', '2460', '2028', '2202'].includes(String(s.category_id)) && isLivePpvEvent(s.name))
           .sort((a, b) => score901(b.name) - score901(a.name))
           .slice(0, 25);
       } else if (entry.dial === 902) {

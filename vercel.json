@@ -115,6 +115,14 @@
       "destination": "/api/addon?path=$1"
     },
     {
+      "source": "/api/notify-audio-request",
+      "destination": "/api/addon?path=notify-audio-request"
+    },
+    {
+      "source": "/api/vault-magnets",
+      "destination": "/api/request-title?mode=vault"
+    },
+    {
       "source": "/tv-co",
       "destination": "/api/trex?lista=co"
     },

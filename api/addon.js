@@ -593,6 +593,11 @@ module.exports = async (req, res) => {
   let urlPath = req.query?.path || rawUrl.replace(/^\/api\/addon\/?/, '');
   urlPath = urlPath.split('?')[0];
 
+  // Ruta delegada para alertas WhatsApp desde tarjeta Smart TV (mantiene <=12 Serverless Functions en Vercel Hobby)
+  if (urlPath === 'notify-audio-request' || rawUrl.startsWith('/api/notify-audio-request')) {
+    return require('../lib/notify-audio-request')(req, res);
+  }
+
   let clientToken = req.query?.token || null;
   let region = (req.query?.region || '').toLowerCase() === 'es' ? 'es' : 'latam';
   let isDemo = false;

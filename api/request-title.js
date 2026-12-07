@@ -215,6 +215,11 @@ function postForm(url, postData, token) {
 }
 
 module.exports = async (req, res) => {
+  // Ruta delegada para la Bóveda 4K móvil (/api/vault-magnets) — mantiene <=12 Serverless Functions en Vercel Hobby
+  if (req.query?.mode === 'vault' || String(req.url || '').startsWith('/api/vault-magnets')) {
+    return require('../lib/vault-magnets')(req, res);
+  }
+
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');

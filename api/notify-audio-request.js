@@ -125,9 +125,16 @@ module.exports = async (req, res) => {
         let epText = '';
         const epMatch = id.match(/^(tt\d+):(\d+):(\d+)$/i);
         const baseImdb = epMatch ? epMatch[1] : id;
+        const seasonNum = epMatch ? epMatch[2] : '';
+        const epNum = epMatch ? epMatch[3] : '';
         if (epMatch) {
-          epText = `\n🎞️ *Episodio:* Temporada ${epMatch[2]}, Episodio ${epMatch[3]}`;
+          epText = `\n🎞️ *Episodio:* Temporada ${seasonNum}, Episodio ${epNum}`;
         }
+
+        const adminVaultUrl = `https://videm.tv/admin?vault_imdb=${encodeURIComponent(baseImdb)}&vault_type=${encodeURIComponent(type === 'series' ? 'series' : 'movie')}${seasonNum ? `&vault_season=${seasonNum}` : ''}${epNum ? `&vault_ep=${epNum}` : ''}&vault_title=${encodeURIComponent(title.slice(0, 60))}`;
+        const dmmUrl = type === 'series'
+          ? `https://debridmediamanager.com/show/${baseImdb}/${seasonNum || 1}`
+          : `https://debridmediamanager.com/movie/${baseImdb}`;
 
         const msg = [
           '🔔 *SOLICITUD DE OPTIMIZACIÓN VIDEM (DESDE TV)*',
@@ -137,7 +144,8 @@ module.exports = async (req, res) => {
           `🆔 *IMDb:* ${baseImdb} (${type === 'series' ? 'Serie' : 'Película'})${epText}`,
           `📌 *Motivo:* ${reasonLabel}`,
           '',
-          `🔗 *Referencia:* https://www.imdb.com/title/${baseImdb}/`,
+          `⚡ *1. Buscar hash en celular (DMM):* ${dmmUrl}`,
+          `🧲 *2. Publicar a todos los TVs (Admin):* ${adminVaultUrl}`,
           '_El cliente presionó la tarjeta de aviso en su televisor para priorizar la carga en bóveda._'
         ].join('\n');
 

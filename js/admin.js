@@ -168,6 +168,7 @@ function setupRoleUI() {
   if (role === 'superadmin') {
     tabs = [
       { id: 'tab-operations', label: '⚡ Operaciones & Aprovisionar' },
+      { id: 'tab-vault', label: '🧲 Bóveda 4K' },
       { id: 'tab-finance', label: '💼 Finanzas & Aprobaciones' },
       { id: 'tab-crm', label: '👥 CRM Clientes' },
       { id: 'tab-commissions', label: '💸 Comisiones & Equipo' },
@@ -203,6 +204,7 @@ function setupRoleUI() {
   }
 
   switchTab(tabs[0].id);
+  applyVaultDeepLinkFromUrl();
 }
 
 function switchTab(tabId, btnEl) {
@@ -214,6 +216,7 @@ function switchTab(tabId, btnEl) {
     b.classList.toggle('active', b.getAttribute('data-tab') === tabId);
   });
   if (btnEl) btnEl.classList.add('active');
+  if (tabId === 'tab-vault') loadVaultData(false);
 }
 
 // =========================================================================
@@ -1557,6 +1560,272 @@ async function submitManualVaultMagnet() {
     showToast('❌ Error de red');
   } finally {
     if (btn) btn.disabled = false;
+  }
+}
+
+// =========================================================================
+// 11. BÓVEDA COMPARTIDA VIDEM (GESTIÓN MÓVIL DE MAGNETS & REAL-DEBRID)
+// =========================================================================
+
+function applyVaultDeepLinkFromUrl() {
+  if (currentUser?.role !== 'superadmin') return;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const vImdb = params.get('vault_imdb');
+    if (!vImdb) return;
+    const vType = params.get('vault_type') === 'series' ? 'series' : 'movie';
+    const vSeason = params.get('vault_season') || '';
+    const vEp = params.get('vault_ep') || '';
+    const vTitle = params.get('vault_title') || '';
+
+    const imdbEl = document.getElementById('vaultImdbId');
+    const typeEl = document.getElementById('vaultMediaType');
+    const seasonEl = document.getElementById('vaultSeason');
+    const epEl = document.getElementById('vaultEpisode');
+    const titleEl = document.getElementById('vaultTitle');
+
+    if (imdbEl) imdbEl.value = vImdb;
+    if (typeEl) typeEl.value = vType;
+    onVaultTypeChange();
+    if (seasonEl && vSeason) seasonEl.value = vSeason;
+    // Dejar episodio vacío por defecto si quiere cargar el pack de la temporada, o mostrar pista en placeholder
+    if (epEl && vEp) epEl.placeholder = `Cliente pidió Ep ${vEp} (vacío = Pack Temporada completa)`;
+    if (titleEl && vTitle) titleEl.value = vTitle;
+
+    updateVaultShortcutLinks();
+    switchTab('tab-vault');
+    showToast(`🧲 Solicitud cargada: ${vTitle || vImdb}`);
+  } catch (e) { }
+}
+
+function onVaultTypeChange() {
+  const typeEl = document.getElementById('vaultMediaType');
+  const row = document.getElementById('vaultSeriesRow');
+  if (row && typeEl) {
+    row.style.display = typeEl.value === 'series' ? 'flex' : 'none';
+  }
+  updateVaultShortcutLinks();
+}
+
+function updateVaultShortcutLinks() {
+  const imdbRaw = (document.getElementById('vaultImdbId')?.value || '').trim();
+  const imdbMatch = imdbRaw.match(/(tt\d{5,10})/i);
+  const imdb = imdbMatch ? imdbMatch[1].toLowerCase() : '';
+  const type = document.getElementById('vaultMediaType')?.value || 'movie';
+  const season = (document.getElementById('vaultSeason')?.value || '').trim();
+  const btnDmm = document.getElementById('btnVaultOpenDmm');
+  if (!btnDmm) return;
+
+  if (imdb && type === 'series') {
+    btnDmm.href = `https://debridmediamanager.com/show/${imdb}/${season || 1}`;
+  } else if (imdb) {
+    btnDmm.href = `https://debridmediamanager.com/movie/${imdb}`;
+  } else {
+    btnDmm.href = 'https://debridmediamanager.com';
+  }
+}
+
+async function loadVaultData(notify = false) {
+  const rdListEl = document.getElementById('vaultRdTorrentsList');
+  const tbody = document.getElementById('vaultItemsTableBody');
+  const missingBanner = document.getElementById('vaultTableMissingBanner');
+  const countBadge = document.getElementById('vaultCountBadge');
+
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets`, {
+      method: 'GET',
+      headers: {
+        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+      }
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Error cargando bóveda');
+
+    if (missingBanner) missingBanner.style.display = data.tableMissing ? 'block' : 'none';
+
+    // 1. Renderizar torrents recientes de Real-Debrid
+    const rdTorrents = Array.isArray(data.rdTorrents) ? data.rdTorrents : [];
+    if (rdListEl) {
+      if (rdTorrents.length === 0) {
+        rdListEl.innerHTML = '<div style="color:#64748B; font-size:0.82rem; padding:10px;">No hay torrents recientes en tu cuenta Real-Debrid.</div>';
+      } else {
+        rdListEl.innerHTML = rdTorrents.map(t => {
+          const isReady = t.status === 'downloaded' || Number(t.progress) === 100;
+          const statusColor = isReady ? '#34D399' : '#FBBF24';
+          const sizeGb = t.bytes ? (Number(t.bytes) / (1024 ** 3)).toFixed(2) + ' GB' : '';
+          const safeHash = escapeHtml(t.hash || '');
+          const safeName = escapeHtml(t.filename || 'Sin nombre');
+          return `
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.08);">
+              <div style="min-width:0; flex:1;">
+                <div style="font-size:0.82rem; font-weight:700; color:#F8FAFC; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${safeName}">${safeName}</div>
+                <div style="font-size:0.72rem; color:#94A3B8; margin-top:2px;">
+                  <span style="color:${statusColor}; font-weight:700;">● ${escapeHtml(t.status || '')} (${t.progress || 0}%)</span>
+                  ${sizeGb ? ` · ${sizeGb}` : ''} · <code>${safeHash.slice(0, 10)}...</code>
+                </div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="useRdTorrentInVault('${safeHash}', '${safeName.replace(/'/g, '')}')">
+                <span>🧲 Usar</span>
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // 2. Renderizar catálogo publicado en Bóveda (agrupado por imdb + hash)
+    const items = Array.isArray(data.items) ? data.items : [];
+    const groupedMap = new Map();
+    for (const row of items) {
+      const key = `${row.imdb_id}|${row.info_hash}`;
+      if (!groupedMap.has(key)) {
+        groupedMap.set(key, { ...row, episodes: [] });
+      }
+      if (row.episode !== null && row.episode !== undefined) {
+        groupedMap.get(key).episodes.push(`T${row.season || '?'}E${row.episode}`);
+      }
+    }
+    const grouped = Array.from(groupedMap.values());
+    if (countBadge) countBadge.textContent = `${grouped.length} títulos (${items.length} registros)`;
+
+    if (tbody) {
+      if (grouped.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748B;">Sin magnets publicados aún. Pega uno arriba o importa desde tu nube RD.</td></tr>';
+      } else {
+        tbody.innerHTML = grouped.map(g => {
+          const cov = g.media_type === 'movie'
+            ? '🎬 Película'
+            : (g.episodes.length > 1
+              ? `📺 Pack T${g.season || '?'} (${g.episodes.length} eps)`
+              : (g.episodes.length === 1 ? `📺 ${g.episodes[0]}` : `📺 Temporada ${g.season || 'Completa'}`));
+          const aud = g.audio_region === 'latam' ? '🇲🇽 Latino' : (g.audio_region === 'es' ? '🇪🇸 España' : '🇺🇸 Original');
+          return `
+            <tr>
+              <td>
+                <div style="font-weight:700; color:#F8FAFC;">${escapeHtml(g.title || g.imdb_id)}</div>
+                <div style="font-size:0.75rem; color:#94A3B8;"><code>${escapeHtml(g.imdb_id)}</code></div>
+              </td>
+              <td>${escapeHtml(cov)}</td>
+              <td>${aud} · <strong>${escapeHtml(g.quality || '1080p')}</strong></td>
+              <td><code style="font-size:0.74rem;">${escapeHtml(String(g.info_hash || '').slice(0, 12))}...</code></td>
+              <td class="text-right">
+                <button type="button" class="btn btn-outline btn-sm" style="color:#F87171; border-color:rgba(248,113,113,0.35);"
+                  onclick="deleteVaultHash('${escapeHtml(g.info_hash)}', '${escapeHtml((g.title || '').replace(/'/g, ''))}')">
+                  <span>🗑️ Quitar</span>
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    if (notify) showToast('🔄 Bóveda VIDEM y Real-Debrid actualizados');
+  } catch (err) {
+    if (notify) showToast('⚠️ ' + err.message);
+  }
+}
+
+function useRdTorrentInVault(hash, filename) {
+  const magEl = document.getElementById('vaultMagnet');
+  const titleEl = document.getElementById('vaultTitle');
+  const typeEl = document.getElementById('vaultMediaType');
+  const seasonEl = document.getElementById('vaultSeason');
+
+  if (magEl) magEl.value = hash;
+  // Detectar si el nombre sugiere serie/temporada
+  const sMatch = String(filename || '').match(/s(\d{1,2})\b|temporada[\s._-]*(\d{1,2})/i);
+  if (sMatch && typeEl && seasonEl) {
+    typeEl.value = 'series';
+    onVaultTypeChange();
+    seasonEl.value = parseInt(sMatch[1] || sMatch[2], 10);
+  }
+  if (titleEl && !titleEl.value.trim() && filename) {
+    titleEl.value = filename.replace(/\.(mkv|mp4|avi)$/i, '').replace(/[._]+/g, ' ').slice(0, 60);
+  }
+  document.getElementById('vaultPublishForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast('🧲 Hash cargado al formulario. Verifica el IMDb ID y pulsa Publicar.');
+}
+
+async function publishVaultMagnet() {
+  const btn = document.getElementById('btnVaultPublish');
+  const resBox = document.getElementById('vaultPublishResult');
+  const payload = {
+    imdb_id: (document.getElementById('vaultImdbId')?.value || '').trim(),
+    media_type: document.getElementById('vaultMediaType')?.value || 'movie',
+    season: (document.getElementById('vaultSeason')?.value || '').trim(),
+    episode: (document.getElementById('vaultEpisode')?.value || '').trim(),
+    title: (document.getElementById('vaultTitle')?.value || '').trim(),
+    magnet_or_hash: (document.getElementById('vaultMagnet')?.value || '').trim(),
+    audio_region: document.getElementById('vaultAudio')?.value || 'latam',
+    quality: document.getElementById('vaultQuality')?.value || '1080p',
+    cache_in_rd: Boolean(document.getElementById('vaultCacheInRd')?.checked)
+  };
+
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<span>⏳ Cargando en Real-Debrid y mapeando episodios...</span>';
+  }
+  if (resBox) {
+    resBox.style.display = 'block';
+    resBox.style.background = 'rgba(0,240,255,0.08)';
+    resBox.style.color = '#00F0FF';
+    resBox.textContent = '⏳ Conectando con Real-Debrid y publicando en la Bóveda VIDEM...';
+  }
+
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Error publicando en bóveda');
+
+    if (resBox) {
+      resBox.style.background = 'rgba(16,185,129,0.14)';
+      resBox.style.color = '#34D399';
+      resBox.textContent = data.message || '✅ Publicado correctamente para todos los TVs.';
+    }
+    if (document.getElementById('vaultMagnet')) document.getElementById('vaultMagnet').value = '';
+    showToast('🚀 ¡Publicado en Bóveda VIDEM para todos los TVs!');
+    loadVaultData(false);
+  } catch (err) {
+    if (resBox) {
+      resBox.style.background = 'rgba(248,113,113,0.14)';
+      resBox.style.color = '#F87171';
+      resBox.textContent = '❌ ' + err.message;
+    }
+    showToast('❌ ' + err.message);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<span>🚀 Cargar en RD y Publicar a todos los TVs</span>';
+    }
+  }
+}
+
+async function deleteVaultHash(hash, title) {
+  if (!confirm(`¿Quitar "${title || hash}" de la Bóveda Compartida VIDEM?`)) return;
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets?hash=${encodeURIComponent(hash)}`, {
+      method: 'DELETE',
+      headers: {
+        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+      }
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('🗑️ Eliminado de la Bóveda VIDEM');
+      loadVaultData(false);
+    } else {
+      showToast('⚠️ No se pudo eliminar');
+    }
+  } catch (err) {
+    showToast('❌ ' + err.message);
   }
 }
 

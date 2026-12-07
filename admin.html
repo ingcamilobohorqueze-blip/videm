@@ -1101,6 +1101,183 @@
         </div>
       </section>
 
+      <!-- =======================================================================
+           TAB 7: BÓVEDA COMPARTIDA VIDEM (MAGNETS & REAL-DEBRID DESDE CELULAR)
+           ======================================================================= -->
+      <section id="tab-vault" class="tab-panel">
+        <!-- Accesos rápidos móviles para buscar y gestionar torrents desde el celular -->
+        <div class="glass-panel"
+          style="padding:14px 16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div style="font-size:0.75rem; font-weight:800; color:#00F0FF; letter-spacing:0.06em; text-transform:uppercase;">
+              📱 ACCESOS RÁPIDOS MÓVILES (TORRENTS & CACHÉ RD)
+            </div>
+            <div style="font-size:0.8rem; color:#94A3B8; margin-top:2px;">
+              Abre Debrid Media Manager para copiar un hash ya cacheado en 1 toque y pégalo abajo.
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a id="btnVaultOpenDmm" href="https://debridmediamanager.com" target="_blank"
+              class="btn btn-primary btn-sm" onclick="updateVaultShortcutLinks()">
+              <span>⚡ Abrir DMM (Buscar Hash)</span>
+            </a>
+            <a href="https://real-debrid.com/torrents" target="_blank" class="btn btn-secondary btn-sm">
+              <span>🚀 Mis Torrents RD</span>
+            </a>
+            <a href="https://www.imdb.com" target="_blank" class="btn btn-outline btn-sm">
+              <span>🔍 IMDb</span>
+            </a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="loadVaultData(true)">
+              <span>🔄 Actualizar</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Banner si falta crear la tabla SQL en Supabase -->
+        <div id="vaultTableMissingBanner" class="db-setup-banner" style="display:none; margin-bottom:16px;">
+          <strong>⚠️ Falta inicializar la tabla de Bóveda en Supabase:</strong> Ejecuta
+          <code>scripts/supabase_vault_magnets.sql</code> en el SQL Editor de Supabase (una sola vez).
+        </div>
+
+        <div class="operations-grid">
+          <!-- CARD 1: PUBLICAR MAGNET EN 1 CLIC -->
+          <article class="op-card glass-panel">
+            <div class="card-header">
+              <div class="card-header-title">
+                <span class="card-tag gold">BÓVEDA GLOBAL 10 Gbps</span>
+                <h2>🧲 Publicar Magnet a Todos los TVs</h2>
+              </div>
+            </div>
+
+            <form id="vaultPublishForm" onsubmit="event.preventDefault(); publishVaultMagnet();" class="client-form">
+              <div class="form-row">
+                <div class="form-col">
+                  <label for="vaultImdbId">IMDb ID o enlace IMDb:</label>
+                  <input type="text" id="vaultImdbId" class="form-input font-mono"
+                    placeholder="Ej: tt0903747 o https://imdb.com/title/tt0903747/"
+                    oninput="updateVaultShortcutLinks()" required>
+                </div>
+                <div class="form-col">
+                  <label for="vaultMediaType">Tipo:</label>
+                  <select id="vaultMediaType" class="form-input form-select" onchange="onVaultTypeChange()">
+                    <option value="movie">🎬 Película</option>
+                    <option value="series">📺 Serie (Episodio o Pack Temporada)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row" id="vaultSeriesRow" style="display:none;">
+                <div class="form-col">
+                  <label for="vaultSeason">Temporada:</label>
+                  <input type="number" id="vaultSeason" class="form-input" min="1" max="50"
+                    placeholder="Ej: 5" oninput="updateVaultShortcutLinks()">
+                </div>
+                <div class="form-col">
+                  <label for="vaultEpisode">Episodio (vacío = Pack completo):</label>
+                  <input type="number" id="vaultEpisode" class="form-input" min="1" max="200"
+                    placeholder="Vacío = auto-mapear toda la temporada">
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-col">
+                  <label for="vaultTitle">Título (opcional, se auto-completa):</label>
+                  <input type="text" id="vaultTitle" class="form-input" placeholder="Ej: Breaking Bad">
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-col">
+                  <label for="vaultMagnet">Enlace Magnet (<code>magnet:?xt=...</code>) o Hash (40 chars):</label>
+                  <textarea id="vaultMagnet" class="form-input font-mono" rows="2"
+                    placeholder="Pega aquí el enlace magnet o el info_hash de 40 caracteres..." required></textarea>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-col">
+                  <label for="vaultAudio">Audio:</label>
+                  <select id="vaultAudio" class="form-input form-select">
+                    <option value="latam" selected>🇲🇽 Español Latino</option>
+                    <option value="es">🇪🇸 Castellano (España)</option>
+                    <option value="original">🇺🇸 Original</option>
+                  </select>
+                </div>
+                <div class="form-col">
+                  <label for="vaultQuality">Calidad:</label>
+                  <select id="vaultQuality" class="form-input form-select">
+                    <option value="1080p" selected>1080p (Máxima Compatibilidad TV)</option>
+                    <option value="4K">4K UHD</option>
+                    <option value="720p">720p Ligero</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-remember" style="margin:8px 0 14px;">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="vaultCacheInRd" checked>
+                  <span>⚡ Enviar automáticamente a Real-Debrid y auto-mapear episodios del pack</span>
+                </label>
+              </div>
+
+              <button type="submit" id="btnVaultPublish" class="btn btn-primary btn-block">
+                <span>🚀 Cargar en RD y Publicar a todos los TVs</span>
+              </button>
+
+              <div id="vaultPublishResult"
+                style="display:none; margin-top:12px; padding:10px 12px; border-radius:10px; font-size:0.84rem;"></div>
+            </form>
+          </article>
+
+          <!-- CARD 2: MIS TORRENTS EN REAL-DEBRID (IMPORTAR EN 1 TAP) -->
+          <article class="op-card glass-panel">
+            <div class="card-header">
+              <div class="card-header-title">
+                <span class="card-tag cyan">TU NUBE REAL-DEBRID EN VIVO</span>
+                <h2>☁️ Mis Torrents RD (Importar en 1 Toque)</h2>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="loadVaultData(true)">
+                <span>🔄</span>
+              </button>
+            </div>
+            <p style="font-size:0.8rem; color:#94A3B8; margin:0 0 10px;">
+              Si subiste un torrent desde tu celular en <code>real-debrid.com</code> o DMM, aparece aquí al instante.
+              Pulsa <strong>🧲 Usar</strong> para cargarlo al formulario.
+            </p>
+            <div id="vaultRdTorrentsList" style="display:flex; flex-direction:column; gap:8px; max-height:380px; overflow-y:auto;">
+              <div style="color:#64748B; font-size:0.82rem; padding:12px;">Cargando torrents de Real-Debrid...</div>
+            </div>
+          </article>
+        </div>
+
+        <!-- CARD 3: TÍTULOS ACTIVOS EN LA BÓVEDA COMPARTIDA -->
+        <article class="op-card glass-panel" style="margin-top:16px;">
+          <div class="card-header">
+            <div class="card-header-title">
+              <span class="card-tag green">ACTIVOS EN TODOS LOS TELEVISORES</span>
+              <h2>🎬 Catálogo Publicado en Bóveda VIDEM</h2>
+            </div>
+            <span id="vaultCountBadge" class="badge" style="background:rgba(16,185,129,0.18); color:#34D399;">0 activos</span>
+          </div>
+          <div class="table-responsive">
+            <table class="crm-table">
+              <thead>
+                <tr>
+                  <th>TÍTULO / IMDB</th>
+                  <th>COBERTURA</th>
+                  <th>AUDIO / CALIDAD</th>
+                  <th>HASH</th>
+                  <th class="text-right">ACCIÓN</th>
+                </tr>
+              </thead>
+              <tbody id="vaultItemsTableBody">
+                <tr><td colspan="5" style="text-align:center; color:#64748B;">Sin magnets publicados aún.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
     </main>
 
     <!-- Admin Footer -->
@@ -1218,7 +1395,7 @@
   <div id="toastNotification" class="toast-notification"></div>
 
   <!-- Scripts -->
-  <script src="js/admin.js?v=4.4"></script>
+  <script src="js/admin.js?v=4.5"></script>
 </body>
 
 </html>

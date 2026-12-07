@@ -23,3 +23,6 @@ CREATE TABLE IF NOT EXISTS videm_vault_magnets (
 
 CREATE INDEX IF NOT EXISTS idx_vault_imdb_type ON videm_vault_magnets(imdb_id, media_type, active);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_vault_unique_hash ON videm_vault_magnets(imdb_id, COALESCE(season, 0), COALESCE(episode, 0), info_hash);
+
+-- Seguridad RLS (0 alertas en Supabase Security Advisor; la API usa service_role)
+ALTER TABLE videm_vault_magnets ENABLE ROW LEVEL SECURITY;

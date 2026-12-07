@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.4",
+  version: "1.9.5",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1036,8 +1036,11 @@ module.exports = async (req, res) => {
         const isLatamWebUnconfirmed = isFromLatamWeb && /idioma sin confirmar/i.test(displayTitle);
 
         // Tags explícitos de audio latino real / confirmado (Doblaje, Dual Lat, DDP Latino, trackers especializados)
-        // OJO: multi-audio o dual-audio sin 'lat' NO es latino; y los filenames sintéticos de Addon Latam (.m3u8) NO cuentan como Debrid confirmado
-        const hasExplicitAudioLatinoTrack = !isFromLatamWeb && (
+        // OJO: multi-audio o dual-audio sin 'lat' NO es latino; los filenames sintéticos de Addon Latam (.m3u8) NO cuentan como Debrid confirmado;
+        // y los releases YTS/YIFY (ej. [YTS.MX]) nunca traen doblaje latino salvo que el propio archivo indique dual-lat/audio-lat.
+        const isYtsRelease = /\byts\b|yts\.mx|yify/i.test(filenameLower) || /\[yts\.mx\]/i.test(lower);
+        const hasFilenameExplicitLatino = /audio[\s:._-]*lat|latino[\s:._-]*audio|dual[\s:._-]*(?:audio[\s:._-]*)?lat|multi[\s:._-]*(?:audio[\s:._-]*)?lat|doblaje[\s:._-]*lat|\blatino\b/i.test(filenameLower);
+        const hasExplicitAudioLatinoTrack = !isFromLatamWeb && (!isYtsRelease || hasFilenameExplicitLatino) && (
           /audio[\s:._-]*lat|latino[\s:._-]*audio|dual[\s:._-]*(?:audio[\s:._-]*)?lat|multi[\s:._-]*(?:audio[\s:._-]*)?lat|doblaje[\s:._-]*lat|latino[\s:._-]*ddp|latino[\s:._-]*ac3|latino[\s:._-]*5\.1|latino[\s:._-]*eac3|cinecalidad|pelisenhd|hackstore|mega1080p|compucalitv|yaske|pedrop/i.test(lower) ||
           (/dual[\s:._-]*lat/i.test(lower) && !/sub/i.test(lower))
         );
@@ -1052,9 +1055,9 @@ module.exports = async (req, res) => {
           isLatamWebSubtitled
         ) && !hasExplicitAudioLatinoTrack;
 
-        const hasLatinoFlag = displayTitle.includes('🇲🇽') || displayTitle.includes('🇨🇴') || displayTitle.includes('🇦🇷') || displayTitle.includes('🇨🇱') || displayTitle.includes('🇵🇪') || displayTitle.includes('💃');
-        const hasExplicitLatinoWord = /latino|audio[\s.-]*lat|dual[\s.-]*lat|es-419|es-la|latin[\s.-]*america|\blat\b|cinecalidad|pelisenhd|hackstore|latinoamerica|mega1080p/i.test(lower);
-        const hasForeignAudioConflict = (hasFrench || hasItalian || hasGerman || hasPortuguese || hasRussian || hasPolish || hasHindi) && !hasExplicitAudioLatinoTrack;
+        const hasLatinoFlag = !isYtsRelease && (displayTitle.includes('🇲🇽') || displayTitle.includes('🇨🇴') || displayTitle.includes('🇦🇷') || displayTitle.includes('🇨🇱') || displayTitle.includes('🇵🇪') || displayTitle.includes('💃'));
+        const hasExplicitLatinoWord = (!isYtsRelease || hasFilenameExplicitLatino) && /latino|audio[\s.-]*lat|dual[\s.-]*lat|es-419|es-la|latin[\s.-]*america|\blat\b|cinecalidad|pelisenhd|hackstore|latinoamerica|mega1080p/i.test(lower);
+        const hasForeignAudioConflict = (hasFrench || hasItalian || hasGerman || hasPortuguese || hasRussian || hasPolish || hasHindi) && !hasFilenameExplicitLatino;
 
         // Solo es audio latino si NO es subtitulado, NO tiene conflicto extranjero, NO es una URL castellana disfrazada y está confirmado
         const isLatinoAny = !hasCyrillicOrRusStudio && !isOnlySubtitledLatino && !hasForeignAudioConflict && !isLatamWebCastellanoUrl && (hasExplicitAudioLatinoTrack || hasLatinoFlag || hasExplicitLatinoWord);
@@ -1154,10 +1157,13 @@ module.exports = async (req, res) => {
           priority = 275; // Por encima de servidores web (WEB) para garantizar apertura instantánea al primer clic
           bucket = 'multilang';
           customNote = '🌎 Multi-Audio Real-Debrid (Si inicia en inglés, elige Español en el ícono de Audio 🔊)';
-        } else if (!hasRussian && !hasFrench && !hasPolish && !hasItalian && !hasGerman && !hasHindi && !hasChineseHardsub) {
+        } else if (!hasRussian && !hasFrench && !hasPolish && !hasGerman && !hasHindi && !hasChineseHardsub) {
           bucket = 'original';
           customNote = '💬 Audio Original • Activa Subtítulos en Español en el reproductor';
-          if (displayTitle.includes('🇰🇷') || /\bkorean\b|\bkor\b|k-drama|boys[\s.-]*over[\s.-]*flowers/i.test(lower)) {
+          if (hasItalian) {
+            langTag = '🇮🇹 ORIGINAL (SUBTITULADA)';
+            priority = 135;
+          } else if (displayTitle.includes('🇰🇷') || /\bkorean\b|\bkor\b|k-drama|boys[\s.-]*over[\s.-]*flowers/i.test(lower)) {
             langTag = '🇰🇷 ORIGINAL (SUBTITULADA)';
             priority = 150;
           } else if (displayTitle.includes('🇯🇵') || /\bjapanese\b|\bjpn\b/i.test(lower)) {
@@ -1438,6 +1444,37 @@ module.exports = async (req, res) => {
           ]
         });
         return;
+      }
+
+      // Tarjeta informativa + Notificación automática por WhatsApp al equipo técnico VIDEM:
+      // 1) Títulos de archivo con incompatibilidad conocida en reproductor nativo LG/Samsung (ej. La vendedora de rosas tt0157154)
+      // 2) Títulos en perfil LATAM sin pista verificada en Español Latino en Real-Debrid (ej. Cinema Paradiso, GoT S05, BB S05E12)
+      const cleanReqId = String(id || '').replace(/\.json$/i, '');
+      const baseImdbId = cleanReqId.split(':')[0];
+      const SMART_TV_COMPAT_DISCLAIMER_IDS = new Set(['tt0157154']);
+      const cachedMetaName = movieMetaCache.get(baseImdbId)?.meta?.name || '';
+      const fallbackTitle = (curated[0]?.title || '').split('\n').pop()?.replace(/^🎬\s*/, '').slice(0, 80) || cleanReqId;
+      const alertTitle = cachedMetaName || fallbackTitle;
+
+      if (!isDemo && region === 'latam') {
+        const hasVerifiedDebridLatino = curated.some(s =>
+          (s._bucket === 'latino' && (s.name || '').indexOf('(WEB)') === -1 && !/addon\.peerflix\.mov/i.test(s.url || '')) ||
+          s._bucket === 'multilang'
+        );
+
+        if (SMART_TV_COMPAT_DISCLAIMER_IDS.has(baseImdbId)) {
+          curated.push({
+            name: '📺 VIDEM • COMPATIBILIDAD TV',
+            title: 'ℹ️ TÍTULO CLÁSICO EN OPTIMIZACIÓN PARA SMART TV\nPor la antigüedad del formato de archivo, su compatibilidad nativa en Smart TVs LG/Samsung está en proceso de optimización (reproduce sin problema en TV Box, PC o celular).\n🔔 Presiona aquí para notificar a nuestro equipo y priorizar su carga.',
+            url: `https://videm.tv/api/notify-audio-request?id=${encodeURIComponent(cleanReqId)}&type=${encodeURIComponent(type)}&token=${encodeURIComponent(clientToken)}&title=${encodeURIComponent(alertTitle)}&reason=smarttv_compat`
+          });
+        } else if (!hasVerifiedDebridLatino) {
+          curated.push({
+            name: '🎙️ VIDEM • AUDIO LATINO EN PROCESO',
+            title: 'ℹ️ AUDIO LATINO EN PROCESO DE CARGA\nPor la antigüedad o disponibilidad de archivo, este título aún no cuenta con pista verificada en Español Latino en nuestra bóveda.\n🔔 Presiona aquí para enviarnos una alerta automática y priorizar su incorporación.',
+            url: `https://videm.tv/api/notify-audio-request?id=${encodeURIComponent(cleanReqId)}&type=${encodeURIComponent(type)}&token=${encodeURIComponent(clientToken)}&title=${encodeURIComponent(alertTitle)}&reason=audio_latino`
+          });
+        }
       }
 
       const brandedStreams = curated.map(({ _priority, _bucket, _res, _smartTvFriendly, _compatLight, _isRemuxOrHeavy, _cometHash, description, ...s }) => s);

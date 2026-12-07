@@ -654,74 +654,18 @@
             </form>
           </article>
 
-          <!-- CARD 3: BÓVEDA COMPARTIDA VIDEM (INYECCIÓN MANUAL DE MAGNETS PARA TODOS LOS CLIENTES) -->
-          <article class="op-card glass-panel" id="cardSharedVaultMagnet" style="grid-column: 1 / -1;">
-            <div class="card-header">
-              <div class="card-header-title">
-                <span class="card-tag gold">BÓVEDA COMPARTIDA • CATÁLOGO VIP</span>
-                <h2>🧲 Inyectar Magnet Manual a Bóveda Global</h2>
-              </div>
+          <!-- Acceso rápido a la pestaña dedicada de Bóveda 4K -->
+          <article class="op-card glass-panel" id="cardSharedVaultMagnet" style="grid-column: 1 / -1; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+            <div>
+              <span class="card-tag gold">BÓVEDA COMPARTIDA • CATÁLOGO VIP</span>
+              <h2 style="margin-top:6px;">🧲 Gestión de Magnets, DMM y Real-Debrid en Vivo</h2>
+              <p class="card-desc" style="margin:4px 0 0;">
+                Ahora cuenta con su propia pestaña dedicada con accesos directos a DMM, importador en 1 toque desde tu nube Real-Debrid y auto-mapeo de temporadas completas.
+              </p>
             </div>
-            <p class="card-desc">
-              Cuando un cliente solicite un clásico raro o una copia específica que no aparezca automáticamente, pega aquí el enlace <code>magnet:?</code> validado. Se cargará en Real-Debrid y quedará disponible al instante en el Stremio de <strong>todos los clientes VIDEM</strong>.
-            </p>
-            <form id="manualMagnetForm" onsubmit="event.preventDefault(); submitManualVaultMagnet();" class="client-form">
-              <div class="form-row">
-                <div class="form-col">
-                  <label for="vaultImdbId">IMDb ID (ej. tt0033467):</label>
-                  <input type="text" id="vaultImdbId" class="form-input font-mono" placeholder="tt0033467" required>
-                </div>
-                <div class="form-col">
-                  <label for="vaultTitleName">Título de la Película / Serie:</label>
-                  <input type="text" id="vaultTitleName" class="form-input" placeholder="Ej: Ciudadano Kane (1941)" required>
-                </div>
-                <div class="form-col">
-                  <label for="vaultMediaType">Tipo:</label>
-                  <select id="vaultMediaType" class="form-input form-select">
-                    <option value="movie" selected>🎬 Película</option>
-                    <option value="series">📺 Serie</option>
-                  </select>
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-col">
-                  <label for="vaultAudioRegion">Audio:</label>
-                  <select id="vaultAudioRegion" class="form-input form-select">
-                    <option value="latam" selected>🇲🇽 Audio Latino</option>
-                    <option value="es">🇪🇸 Castellano (España)</option>
-                    <option value="original">🇺🇸 Original</option>
-                  </select>
-                </div>
-                <div class="form-col">
-                  <label for="vaultQuality">Calidad:</label>
-                  <select id="vaultQuality" class="form-input form-select">
-                    <option value="4K">4K Ultra HD</option>
-                    <option value="1080p" selected>1080p Full HD</option>
-                    <option value="720p">720p HD</option>
-                  </select>
-                </div>
-                <div class="form-col">
-                  <label for="vaultSeasonEp">Temporada / Episodio (solo series, opcional):</label>
-                  <input type="text" id="vaultSeasonEp" class="form-input" placeholder="Ej: 4x6 o dejar vacío">
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-col" style="flex:2;">
-                  <label for="vaultMagnetUri">Enlace Magnet o Hash BTIH (40 caracteres):</label>
-                  <input type="text" id="vaultMagnetUri" class="form-input font-mono" placeholder="magnet:?xt=urn:btih:..." required>
-                </div>
-                <div class="form-col" style="flex:1;">
-                  <label for="vaultNotifyPhone">💬 WhatsApp Cliente a notificar (opcional):</label>
-                  <input type="text" id="vaultNotifyPhone" class="form-input" placeholder="Ej: +34 613 16 39 22">
-                </div>
-              </div>
-              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                <button type="submit" id="btnSubmitVaultMagnet" class="btn btn-success">
-                  <span>🧲 Cargar en Real-Debrid & Bóveda Global</span>
-                </button>
-                <span id="vaultMagnetFeedback" style="font-size:0.8rem; color:var(--text-muted);"></span>
-              </div>
-            </form>
+            <button type="button" class="btn btn-primary" onclick="switchTab('tab-vault')">
+              <span>🧲 Abrir Pestaña Bóveda 4K →</span>
+            </button>
           </article>
 
         </section>

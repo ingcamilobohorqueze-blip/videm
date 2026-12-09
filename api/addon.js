@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.6",
+  version: "1.9.7",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -277,6 +277,57 @@ function checkWebStreamAlive(url, timeoutMs = 2000, hops = 0) {
       req.end();
     } catch (e) {
       resolve(false);
+    }
+  });
+}
+
+// Filtro anti-pantalla rosada de Peerflix ("❌ Fichero borrado / Copyright"):
+// Verifica con HEAD (sin seguir redirect) si Peerflix redirige a /videos/deleted_file.mp4 o error antes de mostrarlo al cliente.
+const peerflixHealthCache = new Map();
+const PEERFLIX_HEALTH_TTL = 30 * 60 * 1000;
+
+function checkPeerflixNotDeleted(url, timeoutMs = 2200) {
+  return new Promise((resolve) => {
+    try {
+      const hashMatch = String(url || '').match(/\/([a-f0-9]{40})\//i);
+      const cacheKey = hashMatch ? hashMatch[1].toLowerCase() : url;
+      const hit = peerflixHealthCache.get(cacheKey);
+      if (hit && Date.now() - hit.ts < PEERFLIX_HEALTH_TTL) {
+        return resolve(hit.alive);
+      }
+
+      const saveAndResolve = (alive) => {
+        peerflixHealthCache.set(cacheKey, { ts: Date.now(), alive });
+        if (peerflixHealthCache.size > 400) {
+          const firstKey = peerflixHealthCache.keys().next().value;
+          peerflixHealthCache.delete(firstKey);
+        }
+        resolve(alive);
+      };
+
+      const req = https.request(url, {
+        method: 'HEAD',
+        headers: { 'User-Agent': 'ExoPlayerLib/2.18' }
+      }, (res) => {
+        const code = res.statusCode || 0;
+        const loc = String(res.headers.location || '');
+        res.resume();
+
+        // Peerflix sirve videos propios en /videos/deleted_file.mp4, /videos/downloading.mp4, etc. cuando el archivo fue borrado o no está listo
+        if (/addon\.peerflix\.mov\/videos\/|deleted_file|copyright|infring|not_found|error\.mp4|downloading\.mp4/i.test(loc)) {
+          return saveAndResolve(false);
+        }
+        if (code >= 400) return saveAndResolve(false);
+        return saveAndResolve(true);
+      });
+      req.on('error', () => resolve(true));
+      req.setTimeout(timeoutMs, () => {
+        req.destroy();
+        resolve(true);
+      });
+      req.end();
+    } catch (e) {
+      resolve(true);
     }
   });
 }
@@ -1451,6 +1502,16 @@ module.exports = async (req, res) => {
             ...pickDiverseResolutions(originalList, 3),
             ...spainList.slice(0, 1)
           ];
+        }
+      }
+
+      // Filtro anti-pantalla "Fichero borrado / Copyright": validar en paralelo cualquier enlace de Peerflix antes de enviarlo al TV
+      const peerflixCandidates = curated.filter(s => /addon\.peerflix\.mov/i.test(s.url || ''));
+      if (peerflixCandidates.length > 0) {
+        const pfResults = await Promise.all(peerflixCandidates.map(s => checkPeerflixNotDeleted(s.url, 2200)));
+        const deadPfUrls = new Set(peerflixCandidates.filter((_, idx) => !pfResults[idx]).map(s => s.url));
+        if (deadPfUrls.size > 0) {
+          curated = curated.filter(s => !deadPfUrls.has(s.url));
         }
       }
 

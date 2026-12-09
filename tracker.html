@@ -507,21 +507,20 @@
       window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 2200);
     }
 
-    async function api(action, method = 'GET', body = null, qs = '') {
-      const url = `/api/tracker?action=${encodeURIComponent(action)}${qs}`;
+    async function api(action, body = {}) {
       const opts = {
-        method,
-        headers: { 'Content-Type': 'application/json' }
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...body })
       };
       if (token) opts.headers['Authorization'] = 'Bearer ' + token;
-      if (body) opts.body = JSON.stringify(body);
-      const r = await fetch(url, opts);
+      const r = await fetch('/api/admin-crm', opts);
       const data = await r.json().catch(() => ({}));
       if (r.status === 401) {
         logout();
-        throw new Error('Sesión expirada');
+        throw new Error(data.error || 'Sesión expirada');
       }
-      if (!r.ok) throw new Error(data.error || 'Error de servidor');
+      if (!r.ok || data.success === false) throw new Error(data.error || 'Error de servidor');
       return data;
     }
 
@@ -529,7 +528,7 @@
       e.preventDefault();
       document.getElementById('loginErr').innerText = '';
       try {
-        const res = await api('login', 'POST', {
+        const res = await api('login', {
           username: document.getElementById('loginUser').value.trim(),
           password: document.getElementById('loginPass').value
         });
@@ -553,7 +552,7 @@
 
     async function loadWeek() {
       try {
-        const res = await api('summary', 'GET', null, `&week=${currentWeek}`);
+        const res = await api('tracker_summary', { week: currentWeek });
         currentUser = res.user;
         state.metrics = res.metrics;
         state.prospects = res.prospects || [];
@@ -689,7 +688,7 @@
       m.friday_video_done = document.getElementById('chkFri').checked;
       m.notes = document.getElementById('weekNotes').value;
       try {
-        const res = await api('upsert-metrics', 'POST', { ...m, week_start: currentWeek, region: currentRegion });
+        const res = await api('tracker_upsert_metrics', { ...m, week_start: currentWeek, region: currentRegion });
         state.metrics[currentRegion] = res.metric;
         render();
         showToast(showMsg ? 'Notas y métricas guardadas ✓' : 'Guardado en vivo ✓');
@@ -702,7 +701,7 @@
       e.preventDefault();
       const targetRegion = currentRegion === 'ALL' ? (currentUser?.region === 'ES' ? 'ES' : 'CO') : currentRegion;
       try {
-        const res = await api('add-prospect', 'POST', {
+        const res = await api('tracker_add_prospect', {
           week_start: currentWeek,
           region: targetRegion,
           name: document.getElementById('pName').value,
@@ -722,7 +721,7 @@
 
     async function updateProspect(id, patch) {
       try {
-        const res = await api('update-prospect', 'POST', { id, ...patch });
+        const res = await api('tracker_update_prospect', { id, ...patch });
         const idx = state.prospects.findIndex((p) => p.id === id);
         if (idx !== -1) state.prospects[idx] = { ...state.prospects[idx], ...res.prospect };
         showToast('Actualizado ✓');
@@ -734,7 +733,7 @@
     async function deleteProspect(id) {
       if (!confirm('¿Eliminar este registro de la semana?')) return;
       try {
-        await api('delete-prospect', 'POST', { id });
+        await api('tracker_delete_prospect', { id });
         state.prospects = state.prospects.filter((p) => p.id !== id);
         render();
         showToast('Eliminado');

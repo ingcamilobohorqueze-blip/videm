@@ -848,8 +848,145 @@ module.exports = async (req, res) => {
     return sendJson(res, 200, { success: true, member: Array.isArray(ins.data) ? ins.data[0] : null });
   }
 
+  // =========================================================================
+  // TRACKER COMERCIAL SNIPER (videm.tv/tracker)
+  // =========================================================================
+  if (action === 'tracker_summary') {
+    const weekStart = getTrackerMondayIso(body.week || req.query.week);
+    const [mRes, pRes] = await Promise.all([
+      sbRequest(`/rest/v1/sniper_weekly_metrics?week_start=eq.${weekStart}&select=*`),
+      sbRequest(`/rest/v1/sniper_prospects?week_start=eq.${weekStart}&order=created_at.desc&select=*`)
+    ]);
+
+    const missing = (!mRes.ok && (mRes.status === 404 || JSON.stringify(mRes.data || mRes.raw || '').toLowerCase().includes('does not exist')))
+      || (!pRes.ok && (pRes.status === 404 || JSON.stringify(pRes.data || pRes.raw || '').toLowerCase().includes('does not exist')));
+
+    const metricsMap = {
+      CO: emptyTrackerMetric(weekStart, 'CO'),
+      ES: emptyTrackerMetric(weekStart, 'ES'),
+      US: emptyTrackerMetric(weekStart, 'US')
+    };
+    if (!missing && mRes.ok && Array.isArray(mRes.data)) {
+      for (const row of mRes.data) {
+        if (metricsMap[row.region]) metricsMap[row.region] = row;
+      }
+    }
+
+    return sendJson(res, 200, {
+      success: true,
+      needs_sql: missing,
+      week_start: weekStart,
+      user: currentUser,
+      metrics: metricsMap,
+      prospects: (!missing && pRes.ok && Array.isArray(pRes.data)) ? pRes.data : []
+    });
+  }
+
+  if (action === 'tracker_upsert_metrics') {
+    const weekStart = getTrackerMondayIso(body.week_start);
+    const region = ['CO', 'ES', 'US'].includes(body.region) ? body.region : 'CO';
+    const row = {
+      week_start: weekStart,
+      region,
+      contacts_ring1: Math.max(0, parseInt(body.contacts_ring1, 10) || 0),
+      contacts_ring2: Math.max(0, parseInt(body.contacts_ring2, 10) || 0),
+      demos_activated: Math.max(0, parseInt(body.demos_activated, 10) || 0),
+      closed_sales: Math.max(0, parseInt(body.closed_sales, 10) || 0),
+      active_allies: Math.max(0, parseInt(body.active_allies, 10) || 0),
+      referrals_generated: Math.max(0, parseInt(body.referrals_generated, 10) || 0),
+      flyers_delivered: Math.max(0, parseInt(body.flyers_delivered, 10) || 0),
+      monday_meeting_done: Boolean(body.monday_meeting_done),
+      wednesday_curation_done: Boolean(body.wednesday_curation_done),
+      thursday_concierge_done: Boolean(body.thursday_concierge_done),
+      friday_video_done: Boolean(body.friday_video_done),
+      notes: String(body.notes || '').slice(0, 2000),
+      updated_by: currentUser.username,
+      updated_at: new Date().toISOString()
+    };
+
+    const upRes = await sbRequest(
+      '/rest/v1/sniper_weekly_metrics?on_conflict=week_start,region',
+      'POST',
+      row,
+      { Prefer: 'resolution=merge-duplicates,return=representation' }
+    );
+    if (!upRes.ok) return sendJson(res, 500, { success: false, error: 'No se pudo guardar en Supabase.' });
+    return sendJson(res, 200, { success: true, metric: Array.isArray(upRes.data) ? upRes.data[0] : row });
+  }
+
+  if (action === 'tracker_add_prospect') {
+    if (!body.name || !String(body.name).trim()) {
+      return sendJson(res, 400, { success: false, error: 'El nombre del contacto o aliado es obligatorio.' });
+    }
+    const row = {
+      week_start: getTrackerMondayIso(body.week_start),
+      region: ['CO', 'ES', 'US'].includes(body.region) ? body.region : 'CO',
+      name: String(body.name).trim().slice(0, 140),
+      contact: String(body.contact || '').trim().slice(0, 100),
+      ring: body.ring === 'anillo2' ? 'anillo2' : 'anillo1',
+      category: String(body.category || 'Círculo Cercano').trim().slice(0, 60),
+      status: ['Pendiente', 'Contactado', 'Demo 2h', 'Cerrado', 'Aliado Activo', 'Pausado'].includes(body.status) ? body.status : 'Pendiente',
+      flyers_given: Math.max(0, parseInt(body.flyers_given, 10) || 0),
+      notes: String(body.notes || '').trim().slice(0, 500),
+      owner_username: currentUser.username
+    };
+    const ins = await sbRequest('/rest/v1/sniper_prospects', 'POST', row);
+    if (!ins.ok) return sendJson(res, 500, { success: false, error: 'No se pudo guardar el objetivo Sniper.' });
+    return sendJson(res, 200, { success: true, prospect: Array.isArray(ins.data) ? ins.data[0] : row });
+  }
+
+  if (action === 'tracker_update_prospect') {
+    if (!body.id) return sendJson(res, 400, { success: false, error: 'ID requerido.' });
+    const patch = { updated_at: new Date().toISOString() };
+    if (body.status && ['Pendiente', 'Contactado', 'Demo 2h', 'Cerrado', 'Aliado Activo', 'Pausado'].includes(body.status)) {
+      patch.status = body.status;
+    }
+    if (body.flyers_given !== undefined) patch.flyers_given = Math.max(0, parseInt(body.flyers_given, 10) || 0);
+    if (body.notes !== undefined) patch.notes = String(body.notes).slice(0, 500);
+    const upd = await sbRequest(`/rest/v1/sniper_prospects?id=eq.${encodeURIComponent(body.id)}`, 'PATCH', patch);
+    if (!upd.ok) return sendJson(res, 500, { success: false, error: 'No se pudo actualizar.' });
+    return sendJson(res, 200, { success: true, prospect: Array.isArray(upd.data) ? upd.data[0] : patch });
+  }
+
+  if (action === 'tracker_delete_prospect') {
+    if (!body.id) return sendJson(res, 400, { success: false, error: 'ID requerido.' });
+    const del = await sbRequest(`/rest/v1/sniper_prospects?id=eq.${encodeURIComponent(body.id)}`, 'DELETE');
+    if (!del.ok) return sendJson(res, 500, { success: false, error: 'No se pudo eliminar.' });
+    return sendJson(res, 200, { success: true });
+  }
+
   return sendJson(res, 400, { success: false, error: 'Acción no reconocida: ' + action });
 };
+
+function getTrackerMondayIso(dateStr) {
+  const d = dateStr ? new Date(String(dateStr) + 'T12:00:00Z') : new Date();
+  if (Number.isNaN(d.getTime())) return getTrackerMondayIso(null);
+  const day = d.getUTCDay();
+  const diff = (day === 0 ? -6 : 1) - day;
+  d.setUTCDate(d.getUTCDate() + diff);
+  return d.toISOString().slice(0, 10);
+}
+
+function emptyTrackerMetric(weekStart, region) {
+  return {
+    week_start: weekStart,
+    region,
+    contacts_ring1: 0,
+    contacts_ring2: 0,
+    demos_activated: 0,
+    closed_sales: 0,
+    active_allies: 0,
+    referrals_generated: 0,
+    flyers_delivered: 0,
+    monday_meeting_done: false,
+    wednesday_curation_done: false,
+    thursday_concierge_done: false,
+    friday_video_done: false,
+    notes: '',
+    updated_by: null,
+    updated_at: null
+  };
+}
 
 async function applyReferralBonusToReferrer(referrerClientId, bonusDays) {
   const rRes = await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(referrerClientId)}&limit=1`);

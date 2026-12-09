@@ -103,6 +103,10 @@
       "destination": "/admin.html"
     },
     {
+      "source": "/tracker",
+      "destination": "/tracker.html"
+    },
+    {
       "source": "/activar",
       "destination": "/activar.html"
     },

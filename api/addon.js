@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.5",
+  version: "1.9.6",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1005,6 +1005,14 @@ module.exports = async (req, res) => {
     }
 
     // SI ES CLIENTE VIP O DEMO ACTIVA: Resolver en Multi-Engine con perfil regional (LATAM vs ESPAÑA)
+    // Detección automática de dispositivo vía User-Agent para priorizar el formato ideal (Smart TV LG/Samsung vs MiniPC/TV Box/Android TV)
+    const uaHeader = String(req.headers?.['user-agent'] || '');
+    const chPlatform = String(req.headers?.['sec-ch-ua-platform'] || '');
+    const uaFull = `${uaHeader} ${chPlatform}`;
+    const isSmartTvNative = /web0s|webos|netcast|tizen|smart-?tv|lg\s*browser|samsungbrowser|vidaa|hisense/i.test(uaFull);
+    const isPowerfulDevice = !isSmartTvNative && /windows|win64|macintosh|macos|x11;\s*linux|android|aft[a-z0-9]|fire\s*tv|shield|chromecast|apple\s*tv|electron|qtwebengine/i.test(uaFull);
+    const deviceProfile = isSmartTvNative ? 'smarttv' : (isPowerfulDevice ? 'powerful' : 'balanced');
+
     try {
       const rawStreams = await fetchMultiEngineStreams(type, id, clientToken, region, isDemo);
 
@@ -1161,7 +1169,7 @@ module.exports = async (req, res) => {
           langTag = '🌎 MULTI-AUDIO (10 Gbps)';
           priority = 275; // Por encima de servidores web (WEB) para garantizar apertura instantánea al primer clic
           bucket = 'multilang';
-          customNote = '🌎 Multi-Audio Real-Debrid (Si inicia en inglés, elige Español en el ícono de Audio 🔊)';
+          customNote = '🌎 Multi-Audio VIDEM 10 Gbps (Si inicia en inglés, elige Español en el ícono de Audio 🔊)';
         } else if (!hasRussian && !hasFrench && !hasPolish && !hasGerman && !hasHindi && !hasChineseHardsub) {
           bucket = 'original';
           customNote = '💬 Audio Original • Activa Subtítulos en Español en el reproductor';
@@ -1202,7 +1210,7 @@ module.exports = async (req, res) => {
         else if (/720p/i.test(lowerClean)) resBadge = '720p';
         else if (/480p|\bxvid\b|\bavi\b|\bsd\b/i.test(lowerClean)) resBadge = 'SD/720p';
 
-        if (resBadge === '4K') priority += 10;
+        if (resBadge === '4K') priority += (deviceProfile === 'powerful' ? 20 : 10);
         else if (resBadge === '1080p') priority += 8;
         else if (resBadge === '720p') priority += 2;
         else priority -= 5;
@@ -1224,15 +1232,26 @@ module.exports = async (req, res) => {
         const isSmartTvFriendly = !isRemux && !isHeavyFile && !isDtsOrTrueHdOnly && !isDolbyVisionMkvOnly && !isAv1 && !isAviLegacy && !hasHardsubs && !isWebHlsM3u8;
         const isCompatLight = (resBadge === '1080p' || resBadge === '720p' || resBadge === 'SD/720p') && isSmartTvFriendly && (!videoSizeBytes || videoSizeBytes <= 8 * 1024 * 1024 * 1024);
 
-        if (isSmartTvFriendly) priority += 18;
+        if (deviceProfile === 'smarttv') {
+          if (isSmartTvFriendly) priority += 26;
+          if (isCompatLight) priority += 12;
+          if (isRemux || isHeavyFile) priority -= 25;
+          if (isDtsOrTrueHdOnly) priority -= 25;
+          if (isDolbyVisionMkvOnly) priority -= 20;
+          if (isAv1) priority -= 28;
+        } else if (deviceProfile === 'powerful') {
+          // MiniPC / TV Box / Android TV / Apple TV: reproducen 4K Remux, DTS-HD, TrueHD y Atmos sin límite
+          if (isSmartTvFriendly) priority += 6;
+          if (isRemux && resBadge === '4K') priority += 12;
+        } else {
+          if (isSmartTvFriendly) priority += 18;
+          if (isDtsOrTrueHdOnly) priority -= 12;
+          if (isDolbyVisionMkvOnly) priority -= 10;
+          if (isAv1) priority -= 18;
+        }
         if (isDirectRdResolver) priority += 12;
         if (isCometProxy) priority -= 50; // Nunca preferir proxy IP-locked de Comet
         if (isWebDlOrBluray) priority += 4;
-
-        // Penalizar códecs que bloquean LG webOS para que no queden solos en Opción #1
-        if (isDtsOrTrueHdOnly) priority -= 12;
-        if (isDolbyVisionMkvOnly) priority -= 10;
-        if (isAv1) priority -= 18;
         if (hasHardsubs) {
           priority -= 85;
           customNote = `${customNote ? customNote + ' • ' : ''}⚠️ Puede incluir subtítulos incrustados en el video`;
@@ -1243,7 +1262,7 @@ module.exports = async (req, res) => {
         let audioBadge = '';
 
         if (hasAtmosOrLossless) {
-          priority += 2;
+          priority += (deviceProfile === 'powerful' ? 10 : 2);
           audioBadge = ' • ATMOS';
         } else if (hasSurround51) {
           priority += 4;
@@ -1269,8 +1288,9 @@ module.exports = async (req, res) => {
         } else if (isAv1) {
           customNote = `${customNote ? customNote + '\n' : ''}ℹ️ Códec AV1 (Requiere TV moderno o TV Box/PC)`;
         } else if (isLatamWebRedirect) {
+          if (deviceProfile === 'smarttv') priority -= 35;
           compatTag = ' • TV BOX / PC';
-          customNote = `${customNote ? customNote + '\n' : ''}ℹ️ Servidor Web Alternativo (Ideal para Fire TV / TV Box / PC; si tu Smart TV LG/Samsung muestra Format Error, usa la Opción #1 Real-Debrid)`;
+          customNote = `${customNote ? customNote + '\n' : ''}ℹ️ Servidor Web Alternativo (Ideal para Fire TV / TV Box / PC; si tu Smart TV LG/Samsung muestra Format Error, usa la Opción #1 VIDEM 10 Gbps)`;
         } else if (isCompatLight && bucket !== 'fallback_web') {
           compatTag = ' • COMPATIBLE';
         }
@@ -1317,13 +1337,21 @@ module.exports = async (req, res) => {
       function pickDiverseResolutions(list, maxCount) {
         if (list.length <= maxCount) return list;
         const picked = [];
+        const best4k = list.find(s => s._res === '4K');
         const bestSmartTv = list.find(s => s._smartTvFriendly);
-        const bestCompatLight = list.find(s => s._compatLight && s !== bestSmartTv);
-        const best4k = list.find(s => s._res === '4K' && s !== bestSmartTv && s !== bestCompatLight);
+        const bestCompatLight = list.find(s => s._compatLight && s !== bestSmartTv && s !== best4k);
 
-        if (bestSmartTv) picked.push(bestSmartTv);
-        if (bestCompatLight && picked.length < maxCount) picked.push(bestCompatLight);
-        if (best4k && picked.length < maxCount) picked.push(best4k);
+        if (deviceProfile === 'powerful') {
+          // MiniPC / TV Box / Android TV / Apple TV: #1 Máxima calidad 4K / Cine Puro, #2 Smart TV, #3 Calidad Media
+          if (best4k) picked.push(best4k);
+          if (bestSmartTv && !picked.includes(bestSmartTv) && picked.length < maxCount) picked.push(bestSmartTv);
+          if (bestCompatLight && !picked.includes(bestCompatLight) && picked.length < maxCount) picked.push(bestCompatLight);
+        } else {
+          // Smart TV LG/Samsung o perfil balanceado: #1 Máxima compatibilidad Smart TV, #2 Calidad Media, #3 4K
+          if (bestSmartTv) picked.push(bestSmartTv);
+          if (bestCompatLight && !picked.includes(bestCompatLight) && picked.length < maxCount) picked.push(bestCompatLight);
+          if (best4k && !picked.includes(best4k) && picked.length < maxCount) picked.push(best4k);
+        }
 
         for (const item of list) {
           if (picked.length >= maxCount) break;
@@ -1482,7 +1510,19 @@ module.exports = async (req, res) => {
         }
       }
 
-      const brandedStreams = curated.map(({ _priority, _bucket, _res, _smartTvFriendly, _compatLight, _isRemuxOrHeavy, _cometHash, description, ...s }) => s);
+      // Filtro Marca Blanca 100% VIDEM: jamás exponer "Real-Debrid", "RD+", "Torrentio", "Peerflix", "Comet" ni "Addon Latam" al cliente
+      const sanitizeWhiteLabel = (str) => String(str || '')
+        .replace(/real[\s._-]*debrid/gi, 'VIDEM 10 Gbps')
+        .replace(/\[rd[+⚡\s]*\]/gi, '')
+        .replace(/\b(torrentio|peerflix|torrentsdb|addon\s*latam|debrid)\b/gi, 'VIDEM')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+
+      const brandedStreams = curated.map(({ _priority, _bucket, _res, _smartTvFriendly, _compatLight, _isRemuxOrHeavy, _cometHash, description, ...s }) => ({
+        ...s,
+        name: sanitizeWhiteLabel(s.name),
+        title: sanitizeWhiteLabel(s.title)
+      }));
 
       sendJson(200, { streams: brandedStreams });
     } catch (err) {

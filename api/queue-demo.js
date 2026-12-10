@@ -291,11 +291,14 @@ module.exports = async (req, res) => {
     if (typeof body === 'string') {
       try { body = JSON.parse(body); } catch(e) {}
     }
-    const { phone, name, tv_code, tv_brand } = body || {};
+    const { phone, name, tv_code, tv_brand, duration_hours, is_vip_demo } = body || {};
     if (!phone || !tv_code) {
       res.status(400).json({ error: 'Faltan parámetros: phone y tv_code son requeridos' });
       return;
     }
+
+    const demoHours = (is_vip_demo === true || Number(duration_hours) === 4) ? 4 : 2;
+    const demoDurationMs = demoHours * 60 * 60 * 1000;
 
     const cleanCode = String(tv_code).trim().toUpperCase();
     const cleanPhone = String(phone).replace(/[^0-9]/g, '');
@@ -358,7 +361,7 @@ module.exports = async (req, res) => {
     // CASO A: Línea disponible de inmediato
     if (activeSessions.length === 0) {
       const scheduledStart = now;
-      const scheduledEnd = new Date(now.getTime() + (2 * 60 * 60 * 1000)); // 2 Horas
+      const scheduledEnd = new Date(now.getTime() + demoDurationMs); // 2h estándar o 4h DEMO VIP
 
       // Vincular TV en Stremio (asegurando addon VIDEM, limpiando historial Demo y purgando descargas previas en RD)
       const authKey = await getStremioAuthKey();
@@ -390,7 +393,9 @@ module.exports = async (req, res) => {
       res.status(200).json({
         type: 'activated',
         status: 'active',
-        message: `¡Pantalla (${cleanCode}) vinculada con éxito! Tienes 2 horas de acceso VIP hasta las ${expHour}.`,
+        durationHours: demoHours,
+        isVipDemo: demoHours === 4,
+        message: `¡Pantalla (${cleanCode}) vinculada con éxito! Tienes ${demoHours} horas de acceso VIP hasta las ${expHour}.`,
         expiresAt: expHour,
         code: cleanCode
       });
@@ -403,7 +408,7 @@ module.exports = async (req, res) => {
       : new Date(activeSessions[0].scheduled_end);
 
     const scheduledStart = lastEnd > now ? lastEnd : now;
-    const scheduledEnd = new Date(scheduledStart.getTime() + (2 * 60 * 60 * 1000));
+    const scheduledEnd = new Date(scheduledStart.getTime() + demoDurationMs);
     const queuePosition = queuedSessions.length + 1;
 
     // Registrar en cola
@@ -427,6 +432,8 @@ module.exports = async (req, res) => {
     res.status(200).json({
       type: 'queued',
       status: 'queued',
+      durationHours: demoHours,
+      isVipDemo: demoHours === 4,
       queuePosition,
       startTime: startHour,
       waitMinutes: waitMin,

@@ -1602,7 +1602,7 @@ function onVaultTypeChange() {
   const typeEl = document.getElementById('vaultMediaType');
   const row = document.getElementById('vaultSeriesRow');
   if (row && typeEl) {
-    row.style.display = typeEl.value === 'series' ? 'flex' : 'none';
+    row.style.display = typeEl.value === 'series' ? '' : 'none';
   }
   updateVaultShortcutLinks();
 }

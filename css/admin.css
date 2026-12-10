@@ -1108,9 +1108,25 @@ code, .font-mono, .tv-code-input, .cred-input, .countdown-timer {
 @media (max-width: 600px) {
   .admin-main {
     padding: 8px 12px 24px;
+    max-width: 100vw;
+  }
+  .op-card,
+  .tab-panel,
+  .operations-grid > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .table-responsive {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .form-row {
     grid-template-columns: 1fr;
+  }
+  .form-col {
+    min-width: 0;
   }
   .code-field-wrapper {
     flex-direction: column;
@@ -1124,6 +1140,9 @@ code, .font-mono, .tv-code-input, .cred-input, .countdown-timer {
   }
   .header-right .btn {
     flex: 1 1 calc(50% - 6px);
+  }
+  #tab-vault .btn-sm {
+    white-space: nowrap;
   }
 }
 

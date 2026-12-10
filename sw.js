@@ -3,7 +3,7 @@
  * Cache Version: videm-admin-v1.0.0
  */
 
-const CACHE_NAME = 'videm-admin-shell-v4.5';
+const CACHE_NAME = 'videm-admin-shell-v4.6';
 
 const STATIC_ASSETS = [
   '/admin',

@@ -144,7 +144,7 @@
 - [x] **335** — **Tooncast HD** *(⭐ Asignado de tu `3xx` — ID TREX: `2030984`)*
 - [x] **336** — **BitMe FHD (Anime, Gaming y Cultura Geek en Español)** *(⭐ Asignado de tu `3xx` — ID TREX: `552790`)*
 - [x] **337** — **Crunchyroll 24/7 & Anime X Hidive** *(⭐ Anime en TREX — IDs TREX: `1920322`, `1920453`)*
-- [x] **338** — **Dragon Ball Z & Dragon Ball Super FHD 24/7** *(⭐ Anime en TREX — IDs TREX: `1430356`, `1345824`)*
+- [x] **338** — **Dragon Ball Z 24/7 (2 Señales Verificadas)** *(⭐ Anime en TREX — IDs TREX: `1345824`, `1944067`)*
 - [x] **339** — **One Piece & Boruto/Naruto 24/7** *(⭐ Anime en TREX — IDs TREX: `1941408`, `1942780`)*
 - [x] **340** — **Pokémon FHD 24/7** *(⭐ Anime en TREX — ID TREX: `1430237`)*
 

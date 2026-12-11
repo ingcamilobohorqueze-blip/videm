@@ -196,7 +196,7 @@
 - [x] **813** — **FailArmy 24/7 (Bloopers y Caídas Graciosas)** *(ID TREX: `1920276`)*
 - [x] **814** — **Wipeout 24/7 (Caídas Extremas)** *(ID TREX: `1919768`)*
 - [x] **815** — **JaJaJa TV & Risa Picante 24/7 (Bromas y Humor en Español)** *(IDs TREX: `1965426`, `1965392`, `1461350`)*
-- [x] **816** — **El Chavo del 8 & La Familia P. Luche 24/7** *(IDs TREX: `1965436`, `1965425`)*
+- [ ] **816** — **El Chavo del 8 & La Familia P. Luche 24/7** *(IDs TREX: `1965436`, `1965425`)*
 - [x] **817** — **Los Simpson 4K / FHD & Malcolm in the Middle 24/7** *(IDs TREX: `978711`, `1943197`, `1430190`, `1430258`)*
 - [x] **818** — **Tom & Jerry 24/7 (The Tom and Jerry Show & Tales)** *(IDs TREX: `1943482`, `1944039`)*
 - [x] **819** — **X-Men '97 24/7 (Disney+ RAW 60fps)** *(ID TREX: `2024468`)*

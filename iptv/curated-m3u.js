@@ -555,18 +555,24 @@ module.exports = async (req, res) => {
     try {
       const startTime = Date.now();
       const allEntries = parseParrillaMarkdown().filter(e => e.streamIds && e.streamIds.length > 0);
-      // Evaluar los canales con múltiples IDs de failover + deportes clave en lotes de 10 (evita rate-limit de TREX y responde en ~2s)
-      const priorityEntries = allEntries.filter(e => e.streamIds.length > 1 || (e.dial >= 601 && e.dial <= 638) || (e.dial >= 502 && e.dial <= 528));
+      // Evaluar canales con failover + deportes (601-638) + cine (502-528) + anime 24/7 (336-340) + 24/7 especiales (801-850)
+      const priorityEntries = allEntries.filter(e =>
+        e.streamIds.length > 1 ||
+        (e.dial >= 601 && e.dial <= 638) ||
+        (e.dial >= 502 && e.dial <= 528) ||
+        (e.dial >= 336 && e.dial <= 340) ||
+        (e.dial >= 801 && e.dial <= 850)
+      );
       let liveCount = 0;
       let healedCount = 0;
       const healedChannels = [];
 
-      const batchSize = 10;
+      const batchSize = 18;
       for (let i = 0; i < priorityEntries.length; i += batchSize) {
         const batch = priorityEntries.slice(i, i + batchSize);
         await Promise.all(batch.map(async (entry) => {
           const primaryId = healedIdOverrides[entry.dial] || entry.streamIds[0];
-          const ok = await checkTrexStreamAlive(primaryId, 1200);
+          const ok = await checkTrexStreamAlive(primaryId, 1000);
           if (ok) {
             liveCount++;
             return;
@@ -574,7 +580,7 @@ module.exports = async (req, res) => {
           let replacementId = null;
           for (const candId of entry.streamIds) {
             if (candId === primaryId) continue;
-            if (await checkTrexStreamAlive(candId, 1200)) {
+            if (await checkTrexStreamAlive(candId, 1000)) {
               replacementId = candId;
               break;
             }

@@ -28,7 +28,7 @@ flowchart TD
 
     subgraph OPS["💳 Finanzas, Pasarelas & Legal"]
         D1["Stripe (Levanna LLC)<br>• USD: Citibank USA<br>• EUR: Banking Circle (LUX)"]
-        D2["Bancolombia Bre-B (Levanna S.A.S.)<br>• Código: 0093748968 (Nequi, Bancolombia, Todos los bancos)"]
+        D2["Colombia (Levanna S.A.S.)<br>• Bre-B: 0093748968 (0%)<br>• Bold: Tarjetas / PSE"]
         D3["Streaming Engine<br>• 4K Remux 80 Mbps<br>• Dolby Atmos & Vision"]
     end
 
@@ -51,7 +51,7 @@ flowchart TD
 | **📲 QRs Diferenciados** | [assets/images/](file:///c:/Users/Usuario/Documents/Proyectos%20Antigravity/VIDEM/assets/images/) | • `qr-wa-front-*.png`: Redirige a pedir **Demo Gratis de 2 Horas**.<br>• `qr-wa-back-*.png`: Redirige a **Hablar con un Asesor / Información de Planes**.<br>• Generados en resolución de 600 px con corrección de error M. |
 | **🌐 Portales Web** | `index.html`<br>`es.html`<br>`us.html`<br>`activar.html` | • **index.html:** Landing principal para Colombia (pesos COP y pasarela Wompi).<br>• **es.html:** Landing España / Europa (Euros y pasarela Stripe).<br>• **us.html:** Landing USA & Global (Dólares USD).<br>• **activar.html:** Flujo guiado para ingresar el código de 4 o 6 dígitos que emite el televisor. |
 | **🤖 Bot de WhatsApp (n8n)** | [workflows/n8n_videm_whatsapp_bot.json](file:///c:/Users/Usuario/Documents/Proyectos%20Antigravity/VIDEM/workflows/n8n_videm_whatsapp_bot.json) | • Conectado a Evolution API en Railway.<br>• Maneja dos instancias: `VidemProd` (Colombia) y `VidemEsp` (España).<br>• Detección de intenciones (demo, precios, activación, asesor humano).<br>• Dispara alertas prioritarias a Camilo cuando se solicita asesor humano.<br>• Modo silencio para clientes en trato personalizado (ej. John Bedoya). |
-| **💳 Pasarelas & Banca** | Stripe (`Levanna LLC`)<br>Bancolombia Bre-B (`Levanna S.A.S.`) | • **Stripe:** Cuenta `acct_1UearrGr4WrtrXKj`. Configurado con doble divisa de liquidación (*Settlement Currencies*): **USD** a Citibank y **EUR** a Banking Circle S.A. (Luxemburgo, IBAN `LU44...8316`), evitando comisión por doble cambio de divisa.<br>• **Colombia (Levanna S.A.S.):** Recaudos directos 0% comisión vía **Llave Bre-B Bancolombia (`0093748968`)** desde Bancolombia, Nequi, Daviplata y todos los bancos *(Wompi desactivado el 28-nov-2026 por rechazo de vinculación)*. |
+| **💳 Pasarelas & Banca** | Stripe (`Levanna LLC`)<br>Bre-B + Bold (`Levanna S.A.S.`) | • **Stripe:** Cuenta `acct_1UearrGr4WrtrXKj`. Configurado con doble divisa de liquidación (*Settlement Currencies*): **USD** a Citibank y **EUR** a Banking Circle S.A. (Luxemburgo, IBAN `LU44...8316`), evitando comisión por doble cambio de divisa.<br>• **Colombia (Levanna S.A.S.):** Opción #1: **Llave Bre-B Bancolombia (`0093748968`)** al 0% comisión. Opción #2: **Bold** (Tarjetas a cuotas / Débito / PSE, desembolso inmediato en Cuenta Bold). *(Wompi queda como Plan C en espera de reactivación)*. |
 | **📊 Comercial & Socios** | `comercial/calculadora-costos-comisiones.html`<br>`comercial/simulador-socio.html` | • Proyecciones financieras, estructura de costos por cuenta de Real-Debrid/servidores y comisiones de revendedores/socios. |
 | **📺 Streaming & Calidad** | `docs/operaciones/guia_aprovisionamiento_stremio_rd.md` | • Stremio + Real-Debrid enrutado para 4K Remux puro (80 Mbps).<br>• Dolby Vision oficial + pistas de audio Dolby Atmos en Castellano, Latino e Inglés con subtítulos. |
 

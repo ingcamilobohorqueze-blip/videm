@@ -175,17 +175,21 @@
 
 ---
 
-## 9. 🚓😂 Canales 24/7 Especiales: COPS, Cámaras Escondidas y Comedia (Dial 801 – 817)
-*Canales continuos 24/7 encontrados en TREX de patrullas policiales, cámaras escondidas, bromas y humor:*
+## 9. 🚓😂 Canales 24/7 Especiales: COPS, Crimen, Comedia y Cartoons (Dial 801 – 819)
+*Canales continuos 24/7 verificados en TREX de patrullas policiales, crimen, cámaras escondidas, humor y cartoons:*
 
-### A. Policiales y Patrullas en Vivo (COPS & Crime 24/7)
+### A. Policiales, Patrullas y Crime VIP 24/7
 - [x] **801** — **COPS en Español 24/7** *(⭐ ID TREX: `1965437`)*
 - [x] **802** — **COPS 24/7 (Señal Original)** *(ID TREX: `1943433`)*
 - [x] **803** — **Live PD (Patrulla en Vivo) 24/7** *(ID TREX: `1920119`)*
 - [x] **804** — **The First 48 (Las Primeras 48 Horas - A&E) 24/7** *(ID TREX: `1919861`)*
 - [x] **805** — **Los Archivos del FBI en Español 24/7** *(ID TREX: `1965417`)*
+- [x] **806** — **Netflix Thriller & Crimen 4K en Español 24/7** *(ID TREX: `1437228`)*
+- [x] **807** — **Forensic Files 24/7 (Crimen Forense — Crime VIP)** *(ID TREX: `1944167`)*
+- [x] **808** — **Criminal Minds & Cold Case 24/7 (Crime VIP)** *(IDs TREX: `1944179`, `1944181`)*
+- [x] **809** — **Law & Order: SVU 24/7 (Crime VIP)** *(ID TREX: `1944148`)*
 
-### B. Cámaras Escondidas, Bromas, Caídas y Risa 24/7
+### B. Cámaras Escondidas, Comedia y Cartoons 24/7
 - [x] **810** — **Just For Laughs Gags 24/7 (Cámaras Escondidas Clásicas)** *(⭐ ID TREX: `2117124`)*
 - [x] **811** — **Impractical Jokers FHD 24/7 (Cámaras Escondidas y Bromas TruTV)** *(⭐ ID TREX: `1430289`)*
 - [x] **812** — **America's Funniest Home Videos (AFV - Videos Caseros) 24/7** *(ID TREX: `2151856`)*
@@ -193,7 +197,9 @@
 - [x] **814** — **Wipeout 24/7 (Caídas Extremas)** *(ID TREX: `1919768`)*
 - [x] **815** — **JaJaJa TV & Risa Picante 24/7 (Bromas y Humor en Español)** *(IDs TREX: `1965426`, `1965392`, `1461350`)*
 - [x] **816** — **El Chavo del 8 & La Familia P. Luche 24/7** *(IDs TREX: `1965436`, `1965425`)*
-- [x] **817** — **Los Simpson FHD & Malcolm in the Middle FHD 24/7** *(IDs TREX: `1430190`, `1430258`)*
+- [x] **817** — **Los Simpson 4K / FHD & Malcolm in the Middle 24/7** *(IDs TREX: `978711`, `1943197`, `1430190`, `1430258`)*
+- [x] **818** — **Tom & Jerry 24/7 (The Tom and Jerry Show & Tales)** *(IDs TREX: `1943482`, `1944039`)*
+- [x] **819** — **X-Men '97 24/7 (Disney+ RAW 60fps)** *(ID TREX: `2024468`)*
 
 ---
 

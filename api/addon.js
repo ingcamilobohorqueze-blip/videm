@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.7",
+  version: "1.9.8",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1132,7 +1132,7 @@ module.exports = async (req, res) => {
         // 3. Detección de Español de España / Castellano
         // Evitar falso positivo en Remux internacionales (ej. Criterion, CiNEPHiLES, FraMeSToR) donde Torrentio pone bandera 🇪🇸 solo por subtítulos
         const hasSpainFlag = displayTitle.includes('🇪🇸');
-        const hasSpainTrackerOrTag = /castellano|\bcast\b|es-es|\bspa\b|\besp\b|\[es\]|mejortorrent|estrenosdtl|wolfmax|newpct|dontorrent|grantorrent|elitetorrent|sinsitio|zonapelis|maxitorrent|atomohd|atomixhq|pctmix|descargas2020|\bbddr\b|-ddr\b/i.test(lower);
+        const hasSpainTrackerOrTag = /castellano|\bcast\b|es-es|\bspa\b|\besp\b|\[es\]|mejortorrent|estrenosdtl|wolfmax|newpct|dontorrent|grantorrent|elitetorrent|sinsitio|zonapelis|maxitorrent|atomohd|atomixhq|pctmix|descargas2020/i.test(lower);
         const hasSpanishWordInFilename = /castellano|\bcast\b|spanish|español|\besp\b|\bspa\b|es-es|dual|multi/i.test(filenameLower);
         const isInternationalSceneRemux = /criterion|cinephiles|framestor|epsilon|bluranium|playbd|wildcat|sm737|sphd/i.test(filenameLower);
         const isLikelySubOnlySpainFlag = hasSpainFlag && !hasSpainTrackerOrTag && !hasSpanishWordInFilename && (isInternationalSceneRemux || /remux|uhd[\s._-]*bluray/i.test(filenameLower));

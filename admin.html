@@ -1226,6 +1226,83 @@
             </table>
           </div>
         </article>
+
+        <!-- CARD 4: BÓVEDA DE SUBTÍTULOS SINCRONIZADOS (.SRT) -->
+        <article class="op-card glass-panel" style="margin-top:16px;">
+          <div class="card-header">
+            <div class="card-header-title">
+              <span class="card-tag cyan">PRIORIDAD #1 EN TODOS LOS TVS</span>
+              <h2>💬 Bóveda de Subtítulos Sincronizados (.srt)</h2>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a href="https://www.subdivx.com" target="_blank" class="btn btn-outline btn-sm"><span>🌐 SubDivX</span></a>
+              <a href="https://subdl.com" target="_blank" class="btn btn-outline btn-sm"><span>🌐 SubDL</span></a>
+            </div>
+          </div>
+          <p style="font-size:0.8rem; color:#94A3B8; margin:0 0 12px;">
+            Sube aquí un archivo <code>.srt</code> sincronizado (descargado de SubDivX/SubDL o ajustado con <code>ffsubsync</code>). Quedará automáticamente como <strong>Subtítulo #1</strong> en todos los televisores VIDEM para ese título.
+          </p>
+
+          <div id="vaultSubsTableMissingBanner" class="db-setup-banner" style="display:none; margin-bottom:12px;">
+            <strong>⚠️ Falta inicializar la tabla de Subtítulos:</strong> Ejecuta <code>scripts/supabase_vault_subtitles.sql</code> en el SQL Editor de Supabase (una sola vez).
+          </div>
+
+          <form id="vaultSubForm" onsubmit="event.preventDefault(); publishVaultSubtitle();" class="client-form">
+            <div class="form-row">
+              <div class="form-col">
+                <label for="vaultSubImdbId">IMDb ID o enlace IMDb:</label>
+                <input type="text" id="vaultSubImdbId" class="form-input font-mono" placeholder="Ej: tt0053779 (La Dolce Vita)" required>
+              </div>
+              <div class="form-col">
+                <label for="vaultSubMediaType">Tipo:</label>
+                <select id="vaultSubMediaType" class="form-input form-select" onchange="onVaultSubTypeChange()">
+                  <option value="movie">🎬 Película</option>
+                  <option value="series">📺 Serie</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row" id="vaultSubSeriesRow" style="display:none;">
+              <div class="form-col">
+                <label for="vaultSubSeason">Temporada:</label>
+                <input type="number" id="vaultSubSeason" class="form-input" min="1" max="50" placeholder="Ej: 1">
+              </div>
+              <div class="form-col">
+                <label for="vaultSubEpisode">Episodio:</label>
+                <input type="number" id="vaultSubEpisode" class="form-input" min="1" max="200" placeholder="Ej: 3">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-col">
+                <label for="vaultSubTitle">Título (opcional):</label>
+                <input type="text" id="vaultSubTitle" class="form-input" placeholder="Ej: La Dolce Vita (1960)">
+              </div>
+              <div class="form-col">
+                <label for="vaultSubFile">Archivo .srt sincronizado (PC o Celular):</label>
+                <input type="file" id="vaultSubFile" accept=".srt,.vtt,text/plain" class="form-input" required>
+              </div>
+            </div>
+            <button type="submit" id="btnVaultSubPublish" class="btn btn-primary btn-block">
+              <span>💬 Publicar Subtítulo #1 a Todos los TVs</span>
+            </button>
+            <div id="vaultSubResult" style="display:none; margin-top:10px; padding:10px 12px; border-radius:10px; font-size:0.84rem;"></div>
+          </form>
+
+          <div class="table-responsive" style="margin-top:16px;">
+            <table class="crm-table">
+              <thead>
+                <tr>
+                  <th>TÍTULO / IMDB</th>
+                  <th>COBERTURA</th>
+                  <th>IDIOMA</th>
+                  <th class="text-right">ACCIÓN</th>
+                </tr>
+              </thead>
+              <tbody id="vaultSubsTableBody">
+                <tr><td colspan="4" style="text-align:center; color:#64748B;">Sin subtítulos propios publicados aún.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
       </section>
 
     </main>
@@ -1345,7 +1422,7 @@
   <div id="toastNotification" class="toast-notification"></div>
 
   <!-- Scripts -->
-  <script src="js/admin.js?v=4.6"></script>
+  <script src="js/admin.js?v=4.7"></script>
 </body>
 
 </html>

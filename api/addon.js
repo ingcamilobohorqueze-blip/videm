@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.8",
+  version: "1.9.9",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -649,6 +649,39 @@ module.exports = async (req, res) => {
     return require('../lib/notify-audio-request')(req, res);
   }
 
+  // Ruta directa para servir archivos .srt sincronizados desde nuestra Bóveda VIDEM (/api/addon/vault-sub/:id.srt)
+  const vaultSubMatch = urlPath.match(/^vault-sub\/([a-f0-9-]+)(?:\.srt)?$/i);
+  if (vaultSubMatch) {
+    const subId = vaultSubMatch[1];
+    try {
+      const srtRow = await new Promise((resolve) => {
+        const reqSb = https.get(`${SUPABASE_URL}/rest/v1/videm_vault_subtitles?id=eq.${encodeURIComponent(subId)}&active=eq.true&select=srt_content&limit=1`, {
+          headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
+        }, (r) => {
+          let d = ''; r.on('data', c => d += c);
+          r.on('end', () => { try { const j = JSON.parse(d); resolve(Array.isArray(j) ? j[0] : null); } catch (e) { resolve(null); } });
+        });
+        reqSb.on('error', () => resolve(null));
+        reqSb.setTimeout(3000, () => { reqSb.destroy(); resolve(null); });
+      });
+      if (!srtRow?.srt_content) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Subtitle not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=3600'
+      });
+      res.end(srtRow.srt_content);
+    } catch (e) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Error loading subtitle');
+    }
+    return;
+  }
+
   let clientToken = req.query?.token || null;
   let region = (req.query?.region || '').toLowerCase() === 'es' ? 'es' : 'latam';
   let isDemo = false;
@@ -938,9 +971,42 @@ module.exports = async (req, res) => {
         : `https://opensubtitles-v3.strem.io/subtitles/${type}/${resolvedId}.json`;
       const baseUrl = `https://opensubtitles-v3.strem.io/subtitles/${type}/${resolvedId}.json`;
 
-      const [resHash, resBase] = await Promise.all([
+      const [resHash, resBase, vaultSubs] = await Promise.all([
         fetchRawJson(hashUrl, 4500),
-        rawExtra ? fetchRawJson(baseUrl, 4500) : Promise.resolve(null)
+        rawExtra ? fetchRawJson(baseUrl, 4500) : Promise.resolve(null),
+        new Promise((resolve) => {
+          const parts = resolvedId.split(':');
+          const baseImdb = parts[0];
+          if (!baseImdb || !baseImdb.startsWith('tt')) return resolve([]);
+          const reqS = parts[1] ? parseInt(parts[1], 10) : null;
+          const reqE = parts[2] ? parseInt(parts[2], 10) : null;
+          const reqSb = https.get(`${SUPABASE_URL}/rest/v1/videm_vault_subtitles?imdb_id=eq.${encodeURIComponent(baseImdb)}&active=eq.true&select=id,season,episode,lang,label`, {
+            headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY }
+          }, (r) => {
+            let d = ''; r.on('data', c => d += c);
+            r.on('end', () => {
+              try {
+                const rows = JSON.parse(d);
+                if (!Array.isArray(rows)) return resolve([]);
+                const matched = rows.filter(row => {
+                  if (type === 'series' && reqS !== null) {
+                    if (row.season !== null && Number(row.season) !== reqS) return false;
+                    if (row.episode !== null && reqE !== null && Number(row.episode) !== reqE) return false;
+                  }
+                  return Boolean(row.id);
+                });
+                resolve(matched.map(row => ({
+                  id: `videm-vault-sub-${row.id}`,
+                  url: `https://videm.tv/api/addon/vault-sub/${row.id}.srt`,
+                  lang: row.lang || 'spa',
+                  _isVaultSub: true
+                })));
+              } catch (e) { resolve([]); }
+            });
+          });
+          reqSb.on('error', () => resolve([]));
+          reqSb.setTimeout(1800, () => { reqSb.destroy(); resolve([]); });
+        })
       ]);
 
       const hashSubUrls = new Set((resHash?.subtitles || []).map(s => s?.url).filter(Boolean));
@@ -972,12 +1038,14 @@ module.exports = async (req, res) => {
         else if (videoIsTheatrical && subIsTheatrical) score += 60;
         // 2. Coincidencia de grupo de release (ej. QxR, SM737, YTS, RARBG, Criterion, FraMeSToR)
         if (videoGroup && videoGroup.length >= 3 && subName.includes(videoGroup)) score += 65;
-        // 3. Coincidencia de fuente (BluRay vs WEB-DL) — clave contra desfase progresivo
-        const subIsBluray = /bluray|blu-ray|bdrip|brrip|remux/i.test(subName);
+        // 3. Coincidencia de fuente (BluRay vs WEB-DL) y penalización fuerte a DivX/DVDRip antiguos en videos HD/4K
+        const subIsBluray = /bluray|blu-ray|bdrip|brrip|remux|criterion/i.test(subName);
         const subIsWeb = /web-dl|webdl|webrip|nf\.web|amzn|dsnp|atvp/i.test(subName);
-        if (videoIsBluray && subIsBluray) score += 40;
-        else if (videoIsWeb && subIsWeb) score += 40;
+        const subIsLegacyDvd = /divx|xvid|dvdrip|\bdvd\b|vhs/i.test(subName);
+        if (videoIsBluray && subIsBluray) score += 45;
+        else if (videoIsWeb && subIsWeb) score += 45;
         else if ((videoIsBluray && subIsWeb) || (videoIsWeb && subIsBluray)) score -= 25;
+        if ((videoIsBluray || videoIsWeb || videoRes === '2160p' || videoRes === '1080p') && subIsLegacyDvd) score -= 90;
         // 4. Coincidencia de resolución
         if (videoRes && subName.includes(videoRes)) score += 15;
         // 5. Preferir subtítulos en Español Latino para región LATAM y Castellano para España
@@ -987,12 +1055,30 @@ module.exports = async (req, res) => {
       };
 
       const seenSubUrls = new Set();
+      const seenSubNames = new Set();
       const spanishSubs = [];
       const englishSubs = [];
 
+      // 0. Prioridad absoluta: Subtítulos sincronizados de nuestra propia Bóveda VIDEM (#1 garantizado)
+      for (const vs of (vaultSubs || [])) {
+        seenSubUrls.add(vs.url);
+        const { _isVaultSub, ...cleanVs } = vs;
+        if (cleanVs.lang === 'eng' || cleanVs.lang === 'en') {
+          englishSubs.unshift(cleanVs);
+        } else {
+          spanishSubs.push({ sub: { ...cleanVs, lang: 'spa' }, score: 9999 });
+        }
+      }
+
       for (const sub of combinedSubs) {
         if (!sub || !sub.url || seenSubUrls.has(sub.url)) continue;
+        const rawSubName = `${sub.subtitleFileName || ''} ${sub.movieReleaseName || ''}`.trim();
+        // Descartar subtítulos partidos en CD1 / CD2 (solo duran la mitad de la película y siempre desfasan)
+        if (/\bcd\s*[12]\b|\bdisc\s*[12]\b|\bpart\s*[12]\b/i.test(rawSubName)) continue;
+        const normNameKey = rawSubName.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (normNameKey.length > 6 && seenSubNames.has(normNameKey)) continue;
         seenSubUrls.add(sub.url);
+        if (normNameKey.length > 6) seenSubNames.add(normNameKey);
         const lang = String(sub.lang || '').toLowerCase();
         if (lang === 'spa' || lang === 'es' || lang === 'es-419' || lang === 'es-es' || lang.includes('spanish')) {
           spanishSubs.push({ sub: { ...sub, lang: 'spa' }, score: scoreSubSync(sub) });
@@ -1003,8 +1089,8 @@ module.exports = async (req, res) => {
 
       spanishSubs.sort((a, b) => b.score - a.score);
 
-      // Devolver primero hasta 12 subtítulos en Español ordenados por máxima sincronización + 2 en Inglés de respaldo
-      sendJson(200, { subtitles: [...spanishSubs.slice(0, 12).map(x => x.sub), ...englishSubs.slice(0, 2)] });
+      // Curaduría limpia: máximo 4 subtítulos en Español (los mejor sincronizados, cero listas eternas de 12 opciones) + 1 en Inglés de respaldo
+      sendJson(200, { subtitles: [...spanishSubs.slice(0, 4).map(x => x.sub), ...englishSubs.slice(0, 1)] });
     } catch (e) {
       sendJson(200, { subtitles: [] });
     }

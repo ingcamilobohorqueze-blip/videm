@@ -1721,6 +1721,7 @@ async function loadVaultData(notify = false) {
     }
 
     if (notify) showToast('🔄 Bóveda VIDEM y Real-Debrid actualizados');
+    loadVaultSubtitles();
   } catch (err) {
     if (notify) showToast('⚠️ ' + err.message);
   }
@@ -1827,6 +1828,126 @@ async function deleteVaultHash(hash, title) {
   } catch (err) {
     showToast('❌ ' + err.message);
   }
+}
+
+// =========================================================================
+// 12. BÓVEDA DE SUBTÍTULOS SINCRONIZADOS (.SRT)
+// =========================================================================
+
+function onVaultSubTypeChange() {
+  const typeEl = document.getElementById('vaultSubMediaType');
+  const row = document.getElementById('vaultSubSeriesRow');
+  if (row && typeEl) {
+    row.style.display = typeEl.value === 'series' ? '' : 'none';
+  }
+}
+
+async function loadVaultSubtitles() {
+  const tbody = document.getElementById('vaultSubsTableBody');
+  const missingBanner = document.getElementById('vaultSubsTableMissingBanner');
+  if (!tbody) return;
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=subtitles`, {
+      method: 'GET',
+      headers: { ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {}) }
+    });
+    const data = await res.json();
+    if (missingBanner) missingBanner.style.display = data.tableMissing ? 'block' : 'none';
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748B;">Sin subtítulos propios publicados aún.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = items.map(s => {
+      const cov = s.media_type === 'movie' ? '🎬 Película' : `📺 T${s.season || '?'}E${s.episode || '?'}`;
+      return `
+        <tr>
+          <td>
+            <div style="font-weight:700; color:#F8FAFC;">${escapeHtml(s.title || s.imdb_id)}</div>
+            <div style="font-size:0.75rem; color:#94A3B8;"><code>${escapeHtml(s.imdb_id)}</code></div>
+          </td>
+          <td>${escapeHtml(cov)}</td>
+          <td>🇲🇽 Español (Sync #1)</td>
+          <td class="text-right">
+            <button type="button" class="btn btn-outline btn-sm" style="color:#F87171; border-color:rgba(248,113,113,0.35);"
+              onclick="deleteVaultSubtitle('${escapeHtml(s.id)}', '${escapeHtml((s.title || '').replace(/'/g, ''))}')">
+              <span>🗑️ Quitar</span>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  } catch (e) { }
+}
+
+async function publishVaultSubtitle() {
+  const btn = document.getElementById('btnVaultSubPublish');
+  const resBox = document.getElementById('vaultSubResult');
+  const fileInput = document.getElementById('vaultSubFile');
+  const file = fileInput?.files?.[0];
+  if (!file) {
+    showToast('⚠️ Selecciona un archivo .srt primero');
+    return;
+  }
+
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳ Subiendo .srt a Bóveda VIDEM...</span>'; }
+  try {
+    const srtContent = await file.text();
+    const payload = {
+      imdb_id: (document.getElementById('vaultSubImdbId')?.value || '').trim(),
+      media_type: document.getElementById('vaultSubMediaType')?.value || 'movie',
+      season: (document.getElementById('vaultSubSeason')?.value || '').trim(),
+      episode: (document.getElementById('vaultSubEpisode')?.value || '').trim(),
+      title: (document.getElementById('vaultSubTitle')?.value || '').trim(),
+      lang: 'spa',
+      label: file.name,
+      srt_content: srtContent
+    };
+    const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=subtitles`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+      },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Error publicando subtítulo');
+    if (resBox) {
+      resBox.style.display = 'block';
+      resBox.style.background = 'rgba(16,185,129,0.14)';
+      resBox.style.color = '#34D399';
+      resBox.textContent = data.message;
+    }
+    if (fileInput) fileInput.value = '';
+    showToast('💬 ¡Subtítulo sincronizado publicado como #1!');
+    loadVaultSubtitles();
+  } catch (err) {
+    if (resBox) {
+      resBox.style.display = 'block';
+      resBox.style.background = 'rgba(248,113,113,0.14)';
+      resBox.style.color = '#F87171';
+      resBox.textContent = '❌ ' + err.message;
+    }
+    showToast('❌ ' + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<span>💬 Publicar Subtítulo #1 a Todos los TVs</span>'; }
+  }
+}
+
+async function deleteVaultSubtitle(id, title) {
+  if (!confirm(`¿Quitar el subtítulo sincronizado de "${title || id}"?`)) return;
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=subtitles&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {}) }
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('🗑️ Subtítulo eliminado de la Bóveda');
+      loadVaultSubtitles();
+    }
+  } catch (e) { }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

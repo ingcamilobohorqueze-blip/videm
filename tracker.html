@@ -526,19 +526,33 @@
 
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      document.getElementById('loginErr').innerText = '';
+      const errEl = document.getElementById('loginErr');
+      const btn = e.target.querySelector('button[type="submit"]');
+      errEl.innerText = '';
+      btn.disabled = true;
+      btn.innerText = 'Entrando...';
       try {
+        const rawUser = document.getElementById('loginUser').value.trim().toLowerCase().replace(/ñ/g, 'n');
+        const rawPass = document.getElementById('loginPass').value.trim();
         const res = await api('login', {
-          username: document.getElementById('loginUser').value.trim(),
-          password: document.getElementById('loginPass').value
+          username: rawUser,
+          password: rawPass
         });
         token = res.token;
         localStorage.setItem(TOKEN_KEY, token);
         currentUser = res.user;
-        if (currentUser.region === 'ES') currentRegion = 'ES';
+        if (currentUser.region === 'ES') {
+          currentRegion = 'ES';
+          ['CO', 'ES', 'US', 'ALL'].forEach((r) => {
+            document.getElementById('tab' + r).classList.toggle('active', r === 'ES');
+          });
+        }
         await loadWeek();
       } catch (err) {
-        document.getElementById('loginErr').innerText = err.message;
+        errEl.innerText = err.message || 'No se pudo iniciar sesión.';
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Entrar al Tracker en Vivo';
       }
     });
 
@@ -562,6 +576,7 @@
         document.getElementById('sqlBanner').style.display = res.needs_sql ? 'block' : 'none';
         render();
       } catch (err) {
+        document.getElementById('loginErr').innerText = err.message || 'Error al cargar el tracker.';
         console.error(err);
       }
     }

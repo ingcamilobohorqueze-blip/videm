@@ -1880,51 +1880,103 @@ async function loadVaultSubtitles() {
   } catch (e) { }
 }
 
+async function readSubtitleFileUtf8(file) {
+  const buf = await file.arrayBuffer();
+  // Intentar UTF-8 estricto primero; si el .srt viene en Windows-1252 / Latin-1 (SubDivX / aRGENTeaM),
+  // decodificar en windows-1252 para preservar al 100% tildes (á, é, í, ó, ú), ñ, ¿ y ¡ sin rombos 
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch (e) {
+    return new TextDecoder('windows-1252').decode(buf);
+  }
+}
+
+function parseSrtSeasonEpFromFilename(name, fallbackSeason, fallbackEp) {
+  const str = String(name || '');
+  let m = str.match(/s(\d{1,2})[\s._-]*e(\d{1,3})/i) || str.match(/\b(\d{1,2})x(\d{1,3})\b/i);
+  if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
+  m = str.match(/\b(?:ep?\.?|cap\.?)\s*(\d{1,3})\b/i);
+  if (m && fallbackSeason) return { season: parseInt(fallbackSeason, 10), episode: parseInt(m[1], 10) };
+  return {
+    season: fallbackSeason ? parseInt(fallbackSeason, 10) : null,
+    episode: fallbackEp ? parseInt(fallbackEp, 10) : null
+  };
+}
+
 async function publishVaultSubtitle() {
   const btn = document.getElementById('btnVaultSubPublish');
   const resBox = document.getElementById('vaultSubResult');
   const fileInput = document.getElementById('vaultSubFile');
-  const file = fileInput?.files?.[0];
-  if (!file) {
-    showToast('⚠️ Selecciona un archivo .srt primero');
+  const files = Array.from(fileInput?.files || []);
+  if (files.length === 0) {
+    showToast('⚠️ Selecciona al menos un archivo .srt primero');
     return;
   }
 
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳ Subiendo .srt a Bóveda VIDEM...</span>'; }
+  const imdbId = (document.getElementById('vaultSubImdbId')?.value || '').trim();
+  const mediaType = document.getElementById('vaultSubMediaType')?.value || 'movie';
+  const baseSeason = (document.getElementById('vaultSubSeason')?.value || '').trim();
+  const baseEpisode = (document.getElementById('vaultSubEpisode')?.value || '').trim();
+  const title = (document.getElementById('vaultSubTitle')?.value || '').trim();
+
+  if (btn) btn.disabled = true;
+  if (resBox) {
+    resBox.style.display = 'block';
+    resBox.style.background = 'rgba(0,240,255,0.08)';
+    resBox.style.color = '#00F0FF';
+  }
+
+  let okCount = 0;
+  let lastError = '';
   try {
-    const srtContent = await file.text();
-    const payload = {
-      imdb_id: (document.getElementById('vaultSubImdbId')?.value || '').trim(),
-      media_type: document.getElementById('vaultSubMediaType')?.value || 'movie',
-      season: (document.getElementById('vaultSubSeason')?.value || '').trim(),
-      episode: (document.getElementById('vaultSubEpisode')?.value || '').trim(),
-      title: (document.getElementById('vaultSubTitle')?.value || '').trim(),
-      lang: 'spa',
-      label: file.name,
-      srt_content: srtContent
-    };
-    const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=subtitles`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
-      },
-      body: JSON.stringify(payload)
-    });
-    const data = await res.json();
-    if (!data.success) throw new Error(data.error || 'Error publicando subtítulo');
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (btn) btn.innerHTML = `<span>⏳ Subiendo ${i + 1}/${files.length}: ${escapeHtml(file.name.slice(0, 28))}...</span>`;
+      if (resBox) resBox.textContent = `⏳ Procesando ${i + 1}/${files.length} (auto-corrigiendo tildes UTF-8)...`;
+
+      const srtContent = await readSubtitleFileUtf8(file);
+      const parsed = mediaType === 'series'
+        ? parseSrtSeasonEpFromFilename(file.name, baseSeason, files.length === 1 ? baseEpisode : '')
+        : { season: null, episode: null };
+
+      const payload = {
+        imdb_id: imdbId,
+        media_type: mediaType,
+        season: parsed.season,
+        episode: parsed.episode,
+        title,
+        lang: 'spa',
+        label: file.name,
+        srt_content: srtContent
+      };
+
+      const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=subtitles`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success) okCount++;
+      else lastError = data.error || 'Error subiendo subtítulo';
+    }
+
+    if (okCount === 0) throw new Error(lastError || 'No se pudo subir ningún subtítulo');
+
     if (resBox) {
-      resBox.style.display = 'block';
       resBox.style.background = 'rgba(16,185,129,0.14)';
       resBox.style.color = '#34D399';
-      resBox.textContent = data.message;
+      resBox.textContent = files.length > 1
+        ? `✅ ¡Lote completado! ${okCount}/${files.length} subtítulos sincronizados (UTF-8 limpio) publicados como #1 en todos los TVs.`
+        : `✅ Subtítulo sincronizado (UTF-8 con tildes limpias) publicado como #1 en todos los TVs.`;
     }
     if (fileInput) fileInput.value = '';
-    showToast('💬 ¡Subtítulo sincronizado publicado como #1!');
+    showToast(`💬 ¡${okCount} subtítulo(s) publicado(s) con tildes perfectas!`);
     loadVaultSubtitles();
   } catch (err) {
     if (resBox) {
-      resBox.style.display = 'block';
       resBox.style.background = 'rgba(248,113,113,0.14)';
       resBox.style.color = '#F87171';
       resBox.textContent = '❌ ' + err.message;

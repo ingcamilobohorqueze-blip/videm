@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.9",
+  version: "1.9.10",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1059,15 +1059,22 @@ module.exports = async (req, res) => {
       const spanishSubs = [];
       const englishSubs = [];
 
-      // 0. Prioridad absoluta: Subtítulos sincronizados de nuestra propia Bóveda VIDEM (#1 garantizado)
+      // 0. Prioridad absoluta: Si nuestra Bóveda VIDEM tiene subtítulos sincronizados para este título/episodio,
+      // devolverlos EXCLUSIVAMENTE en Español (sin ruido de OpenSubtitles desfasados debajo) + 1 en Inglés de respaldo.
+      const vaultSpanish = [];
       for (const vs of (vaultSubs || [])) {
         seenSubUrls.add(vs.url);
         const { _isVaultSub, ...cleanVs } = vs;
         if (cleanVs.lang === 'eng' || cleanVs.lang === 'en') {
           englishSubs.unshift(cleanVs);
         } else {
-          spanishSubs.push({ sub: { ...cleanVs, lang: 'spa' }, score: 9999 });
+          vaultSpanish.push({ ...cleanVs, lang: 'spa' });
         }
+      }
+
+      if (vaultSpanish.length > 0) {
+        sendJson(200, { subtitles: [...vaultSpanish, ...englishSubs.slice(0, 1)] });
+        return;
       }
 
       for (const sub of combinedSubs) {

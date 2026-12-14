@@ -89,7 +89,7 @@ module.exports = async (req, res) => {
     const manifestUrl = `https://videm.tv/api/addon/${encodeURIComponent(tokenPath)}/manifest.json`;
     const videmManifest = {
       id: 'tv.videm.cinema',
-      version: '1.9.0',
+      version: '1.9.10',
       name: isSpain ? 'VIDEM 4K Cinema (España)' : 'VIDEM 4K Cinema',
       description: isSpain
         ? 'Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Castellano, Búsqueda por Actor/Director & Subtítulos Sincronizados)'
@@ -136,9 +136,16 @@ module.exports = async (req, res) => {
       'tv.videm.cinema',
       'org.stremio.watchhub',
       'org.stremio.pubdomainmovies',
-      'pw.ers.netflix-catalog'
+      'pw.ers.netflix-catalog',
+      'org.stremio.opensubtitlesv3',
+      'org.stremio.opensubtitles',
+      'org.stremio.opensubtitles.v3'
     ]);
-    const cleanAddons = existingAddons.filter(a => !purgeIds.has(a.manifest?.id) && !/halloween/i.test(a.manifest?.name || ''));
+    const cleanAddons = existingAddons.filter(a =>
+      !purgeIds.has(a.manifest?.id) &&
+      !/halloween/i.test(a.manifest?.name || '') &&
+      !/opensubtitles/i.test(a.manifest?.id || '')
+    );
     const videmEntry = {
       transportUrl: manifestUrl,
       transportName: 'http',

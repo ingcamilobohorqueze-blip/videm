@@ -1627,7 +1627,7 @@ function updateVaultShortcutLinks() {
 
 async function loadVaultData(notify = false) {
   const rdListEl = document.getElementById('vaultRdTorrentsList');
-  const tbody = document.getElementById('vaultItemsTableBody');
+  const accEl = document.getElementById('vaultMagnetsAccordion');
   const missingBanner = document.getElementById('vaultTableMissingBanner');
   const countBadge = document.getElementById('vaultCountBadge');
 
@@ -1673,48 +1673,67 @@ async function loadVaultData(notify = false) {
       }
     }
 
-    // 2. Renderizar catálogo publicado en Bóveda (agrupado por imdb + hash)
+    // 2. Renderizar catálogo publicado en Bóveda como acordeón desplegable agrupado por Título (IMDb)
     const items = Array.isArray(data.items) ? data.items : [];
-    const groupedMap = new Map();
+    const byHashMap = new Map();
     for (const row of items) {
-      const key = `${row.imdb_id}|${row.info_hash}`;
-      if (!groupedMap.has(key)) {
-        groupedMap.set(key, { ...row, episodes: [] });
-      }
+      const hKey = `${row.imdb_id}|${row.info_hash}`;
+      if (!byHashMap.has(hKey)) byHashMap.set(hKey, { ...row, episodes: [] });
       if (row.episode !== null && row.episode !== undefined) {
-        groupedMap.get(key).episodes.push(`T${row.season || '?'}E${row.episode}`);
+        byHashMap.get(hKey).episodes.push(`T${row.season || '?'}E${row.episode}`);
       }
     }
-    const grouped = Array.from(groupedMap.values());
-    if (countBadge) countBadge.textContent = `${grouped.length} títulos (${items.length} registros)`;
+    const byTitleMap = new Map();
+    for (const g of byHashMap.values()) {
+      const tKey = g.imdb_id;
+      if (!byTitleMap.has(tKey)) {
+        byTitleMap.set(tKey, { imdb_id: g.imdb_id, title: g.title || g.imdb_id, media_type: g.media_type, packs: [] });
+      }
+      byTitleMap.get(tKey).packs.push(g);
+    }
+    const titleGroups = Array.from(byTitleMap.values());
+    if (countBadge) countBadge.textContent = `${titleGroups.length} títulos (${byHashMap.size} magnets)`;
 
-    if (tbody) {
-      if (grouped.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; color:#64748B;">Sin magnets publicados aún. Pega uno arriba o importa desde tu nube RD.</td></tr>';
+    if (accEl) {
+      if (titleGroups.length === 0) {
+        accEl.innerHTML = '<div style="text-align:center; color:#64748B; font-size:0.84rem; padding:12px;">Sin magnets publicados aún. Pega uno arriba o importa desde tu nube RD.</div>';
       } else {
-        tbody.innerHTML = grouped.map(g => {
-          const cov = g.media_type === 'movie'
-            ? '🎬 Película'
-            : (g.episodes.length > 1
-              ? `📺 Pack T${g.season || '?'} (${g.episodes.length} eps)`
-              : (g.episodes.length === 1 ? `📺 ${g.episodes[0]}` : `📺 Temporada ${g.season || 'Completa'}`));
-          const aud = g.audio_region === 'latam' ? '🇲🇽 Latino' : (g.audio_region === 'es' ? '🇪🇸 España' : '🇺🇸 Original');
-          return `
-            <tr>
-              <td>
-                <div style="font-weight:700; color:#F8FAFC;">${escapeHtml(g.title || g.imdb_id)}</div>
-                <div style="font-size:0.75rem; color:#94A3B8;"><code>${escapeHtml(g.imdb_id)}</code></div>
-              </td>
-              <td>${escapeHtml(cov)}</td>
-              <td>${aud} · <strong>${escapeHtml(g.quality || '1080p')}</strong></td>
-              <td><code style="font-size:0.74rem;">${escapeHtml(String(g.info_hash || '').slice(0, 12))}...</code></td>
-              <td class="text-right">
+        accEl.innerHTML = titleGroups.map(tg => {
+          const icon = tg.media_type === 'movie' ? '🎬' : '📺';
+          const totalEps = tg.packs.reduce((acc, p) => acc + p.episodes.length, 0);
+          const summaryBadge = tg.media_type === 'movie'
+            ? `${tg.packs.length} archivo(s)`
+            : `${tg.packs.length} pack(s)${totalEps > 0 ? ` · ${totalEps} eps` : ''}`;
+          const rowsHtml = tg.packs.map(g => {
+            const cov = g.media_type === 'movie'
+              ? '🎬 Película'
+              : (g.episodes.length > 1
+                ? `📺 Pack T${g.season || '?'} (${g.episodes.length} eps)`
+                : (g.episodes.length === 1 ? `📺 ${g.episodes[0]}` : `📺 Temporada ${g.season || 'Completa'}`));
+            const aud = g.audio_region === 'latam' ? '🇲🇽 Latino' : (g.audio_region === 'es' ? '🇪🇸 España' : '🇺🇸 Original');
+            return `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06);">
+                <div style="font-size:0.8rem; color:#E2E8F0;">
+                  <strong>${escapeHtml(cov)}</strong> · ${aud} · <strong>${escapeHtml(g.quality || '1080p')}</strong>
+                  <span style="color:#94A3B8; margin-left:6px;"><code>${escapeHtml(String(g.info_hash || '').slice(0, 10))}...</code></span>
+                </div>
                 <button type="button" class="btn btn-outline btn-sm" style="color:#F87171; border-color:rgba(248,113,113,0.35);"
                   onclick="deleteVaultHash('${escapeHtml(g.info_hash)}', '${escapeHtml((g.title || '').replace(/'/g, ''))}')">
                   <span>🗑️ Quitar</span>
                 </button>
-              </td>
-            </tr>
+              </div>
+            `;
+          }).join('');
+          return `
+            <details style="border:1px solid rgba(255,255,255,0.1); border-radius:10px; background:rgba(15,23,42,0.55); overflow:hidden;">
+              <summary style="cursor:pointer; list-style:none; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-weight:700; color:#F8FAFC;">
+                <span>▸ ${icon} ${escapeHtml(tg.title)} <code style="font-size:0.74rem; color:#94A3B8; font-weight:500; margin-left:4px;">${escapeHtml(tg.imdb_id)}</code></span>
+                <span style="font-size:0.75rem; color:#34D399; background:rgba(16,185,129,0.14); padding:3px 9px; border-radius:999px; white-space:nowrap;">${escapeHtml(summaryBadge)}</span>
+              </summary>
+              <div style="padding:8px 12px 12px; display:flex; flex-direction:column; gap:6px; border-top:1px solid rgba(255,255,255,0.06);">
+                ${rowsHtml}
+              </div>
+            </details>
           `;
         }).join('');
       }
@@ -1843,9 +1862,9 @@ function onVaultSubTypeChange() {
 }
 
 async function loadVaultSubtitles() {
-  const tbody = document.getElementById('vaultSubsTableBody');
+  const accEl = document.getElementById('vaultSubsAccordion');
   const missingBanner = document.getElementById('vaultSubsTableMissingBanner');
-  if (!tbody) return;
+  if (!accEl) return;
   try {
     const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=subtitles`, {
       method: 'GET',
@@ -1855,26 +1874,60 @@ async function loadVaultSubtitles() {
     if (missingBanner) missingBanner.style.display = data.tableMissing ? 'block' : 'none';
     const items = Array.isArray(data.items) ? data.items : [];
     if (items.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#64748B;">Sin subtítulos propios publicados aún.</td></tr>';
+      accEl.innerHTML = '<div style="text-align:center; color:#64748B; font-size:0.84rem; padding:12px;">Sin subtítulos propios publicados aún.</div>';
       return;
     }
-    tbody.innerHTML = items.map(s => {
-      const cov = s.media_type === 'movie' ? '🎬 Película' : `📺 T${s.season || '?'}E${s.episode || '?'}`;
-      return `
-        <tr>
-          <td>
-            <div style="font-weight:700; color:#F8FAFC;">${escapeHtml(s.title || s.imdb_id)}</div>
-            <div style="font-size:0.75rem; color:#94A3B8;"><code>${escapeHtml(s.imdb_id)}</code></div>
-          </td>
-          <td>${escapeHtml(cov)}</td>
-          <td>🇲🇽 Español (Sync #1)</td>
-          <td class="text-right">
-            <button type="button" class="btn btn-outline btn-sm" style="color:#F87171; border-color:rgba(248,113,113,0.35);"
-              onclick="deleteVaultSubtitle('${escapeHtml(s.id)}', '${escapeHtml((s.title || '').replace(/'/g, ''))}')">
-              <span>🗑️ Quitar</span>
+
+    // Agrupar subtítulos por Título (imdb_id) y ordenar por Temporada -> Episodio
+    const byTitle = new Map();
+    for (const s of items) {
+      const key = s.imdb_id;
+      if (!byTitle.has(key)) {
+        byTitle.set(key, { imdb_id: s.imdb_id, title: s.title || s.imdb_id, media_type: s.media_type, subs: [] });
+      }
+      byTitle.get(key).subs.push(s);
+    }
+
+    accEl.innerHTML = Array.from(byTitle.values()).map(group => {
+      group.subs.sort((a, b) => (Number(a.season || 0) - Number(b.season || 0)) || (Number(a.episode || 0) - Number(b.episode || 0)));
+      const icon = group.media_type === 'movie' ? '🎬' : '📺';
+      // Resumen por temporadas (ej. T1: 13 · T2: 12)
+      let badgeText = `${group.subs.length} subtítulo(s)`;
+      if (group.media_type !== 'movie') {
+        const sCounts = new Map();
+        for (const s of group.subs) {
+          const sk = `T${s.season || '?'}`;
+          sCounts.set(sk, (sCounts.get(sk) || 0) + 1);
+        }
+        badgeText = Array.from(sCounts.entries()).map(([k, v]) => `${k}: ${v} eps`).join(' · ');
+      }
+
+      const rowsHtml = group.subs.map(s => {
+        const cov = s.media_type === 'movie' ? '🎬 Película' : `T${s.season || '?'}E${s.episode || '?'}`;
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:8px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.06);">
+            <div style="font-size:0.8rem; color:#E2E8F0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+              <strong style="color:#00F0FF;">${escapeHtml(cov)}</strong>
+              <span style="color:#94A3B8; margin-left:6px;">${escapeHtml(s.label || 'Español Sync #1')}</span>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#F87171; border-color:rgba(248,113,113,0.35); padding:3px 8px;"
+              onclick="deleteVaultSubtitle('${escapeHtml(s.id)}', '${escapeHtml((s.title || '').replace(/'/g, ''))} ${escapeHtml(cov)}')">
+              <span>🗑️</span>
             </button>
-          </td>
-        </tr>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <details style="border:1px solid rgba(255,255,255,0.1); border-radius:10px; background:rgba(15,23,42,0.55); overflow:hidden;">
+          <summary style="cursor:pointer; list-style:none; padding:11px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-weight:700; color:#F8FAFC;">
+            <span>▸ ${icon} ${escapeHtml(group.title)} <code style="font-size:0.74rem; color:#94A3B8; font-weight:500; margin-left:4px;">${escapeHtml(group.imdb_id)}</code></span>
+            <span style="font-size:0.75rem; color:#00F0FF; background:rgba(0,240,255,0.12); padding:3px 9px; border-radius:999px; white-space:nowrap;">${escapeHtml(badgeText)}</span>
+          </summary>
+          <div style="padding:8px 12px 12px; display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:6px; border-top:1px solid rgba(255,255,255,0.06); max-height:320px; overflow-y:auto;">
+            ${rowsHtml}
+          </div>
+        </details>
       `;
     }).join('');
   } catch (e) { }

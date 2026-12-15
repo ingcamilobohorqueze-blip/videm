@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "2.0.1",
+  version: "2.0.2",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -956,7 +956,9 @@ module.exports = async (req, res) => {
   const subMatch = urlPath.match(/subtitles\/([^\/]+)\/([^\/]+)(?:\/(.+))?/) || rawUrl.match(/subtitles\/([^\/]+)\/([^\/]+)(?:\/(.+))?/);
   if (subMatch) {
     const type = subMatch[1];
-    const rawSubId = subMatch[2].replace(/\.json$/i, '');
+    let decodedSubId = subMatch[2];
+    try { decodedSubId = decodeURIComponent(subMatch[2]); } catch (e) { }
+    const rawSubId = decodedSubId.replace(/\.json$/i, '');
     const rawExtra = subMatch[3] ? subMatch[3].replace(/\.json$/i, '') : '';
     // Reconstruir filename aunque Vercel haya separado los parámetros & en req.query
     const extraFilename = decodeURIComponent(
@@ -1110,6 +1112,7 @@ module.exports = async (req, res) => {
   if (streamMatch) {
     const type = streamMatch[1];
     let id = streamMatch[2];
+    try { id = decodeURIComponent(streamMatch[2]); } catch (e) { }
     if (!id.endsWith('.json')) id += '.json';
 
     // SI ES LA CUENTA DEMO Y ESTÁ CORTADA: Retornar aviso de corte en 0.0s

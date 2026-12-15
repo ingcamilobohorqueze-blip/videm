@@ -1,0 +1,66 @@
+{
+  "name": "VIDEM — Radar Diario de Estrenos (9:00 AM COT)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "radar-schedule-trigger",
+      "name": "Todos los días 9:00 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://videm.tv/api/release-radar",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "radar-http-request",
+      "name": "Ejecutar Radar de Estrenos VIDEM",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        300
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Todos los días 9:00 AM": {
+      "main": [
+        [
+          {
+            "node": "Ejecutar Radar de Estrenos VIDEM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota"
+  },
+  "versionId": "videm-release-radar-v1",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

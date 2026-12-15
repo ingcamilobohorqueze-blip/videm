@@ -1981,7 +1981,7 @@ async function readSubtitleFileUtf8(file) {
 
 function parseSrtSeasonEpFromFilename(name, fallbackSeason, fallbackEp) {
   const str = String(name || '').trim();
-  let m = str.match(/s(\d{1,2})[\s._-]*e(\d{1,3})/i) || str.match(/\b(\d{1,2})x(\d{1,3})\b/i);
+  let m = str.match(/s(\d{1,2})[\s._-]*e(\d{1,3})/i) || str.match(/\b(\d{1,2})x(\d{1,3})\b/i) || str.match(/\b(\d{1,2})-(\d{2})\b/);
   if (m) return { season: parseInt(m[1], 10), episode: parseInt(m[2], 10) };
   m = str.match(/\b(?:ep?\.?|cap\.?)\s*(\d{1,3})\b/i);
   if (m && fallbackSeason) return { season: parseInt(fallbackSeason, 10), episode: parseInt(m[1], 10) };

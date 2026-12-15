@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.11",
+  version: "1.9.12",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1460,7 +1460,8 @@ module.exports = async (req, res) => {
           _res: resBadge,
           _smartTvFriendly: isSmartTvFriendly,
           _compatLight: isCompatLight,
-          _isRemuxOrHeavy: isRemux || isHeavyFile || isDtsOrTrueHdOnly
+          _isRemuxOrHeavy: isRemux || isHeavyFile || isDtsOrTrueHdOnly,
+          _isAviLegacy: isAviLegacy
         };
       }
 
@@ -1602,6 +1603,11 @@ module.exports = async (req, res) => {
         }
       }
 
+      // Si existe al menos una copia moderna (.mkv/.mp4), remover automáticamente archivos legacy .avi/XviD/DivX que dan "Video is not supported"
+      if (curated.some(s => !s._isAviLegacy)) {
+        curated = curated.filter(s => !s._isAviLegacy);
+      }
+
       // Filtro anti-pantalla "Fichero borrado / Copyright": validar en paralelo cualquier enlace de Peerflix antes de enviarlo al TV
       const peerflixCandidates = curated.filter(s => /addon\.peerflix\.mov/i.test(s.url || ''));
       if (peerflixCandidates.length > 0) {
@@ -1676,7 +1682,7 @@ module.exports = async (req, res) => {
         .replace(/\s{2,}/g, ' ')
         .trim();
 
-      const brandedStreams = curated.map(({ _priority, _bucket, _res, _smartTvFriendly, _compatLight, _isRemuxOrHeavy, _cometHash, description, ...s }) => ({
+      const brandedStreams = curated.map(({ _priority, _bucket, _res, _smartTvFriendly, _compatLight, _isRemuxOrHeavy, _isAviLegacy, _cometHash, description, ...s }) => ({
         ...s,
         name: sanitizeWhiteLabel(s.name),
         title: sanitizeWhiteLabel(s.title)

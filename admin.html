@@ -1089,6 +1089,46 @@
           <code>scripts/supabase_vault_magnets.sql</code> en el SQL Editor de Supabase (una sola vez).
         </div>
 
+        <!-- BANDEJA DE TICKETS CONCIERGE (SOLICITUDES DESDE SMART TV) -->
+        <article class="op-card glass-panel" style="margin-bottom:16px;">
+          <div class="card-header">
+            <div class="card-header-title">
+              <span class="card-tag gold">SOLICITUDES DESDE SMART TV</span>
+              <h2>🎫 Bandeja Concierge (1 Clic para Pre-llenar)</h2>
+            </div>
+            <span id="vaultTicketsCountBadge" class="badge" style="background:rgba(245,158,11,0.18); color:#FBBF24;">0 pendientes</span>
+          </div>
+          <div id="vaultTicketsTableMissingBanner" class="db-setup-banner" style="display:none; margin-bottom:10px;">
+            <strong>⚠️ Falta inicializar la tabla de Tickets:</strong> Ejecuta <code>scripts/supabase_concierge_tickets.sql</code> en el SQL Editor de Supabase (una sola vez).
+          </div>
+          <div id="vaultTicketsList" style="display:flex; flex-direction:column; gap:8px;">
+            <div style="color:#64748B; font-size:0.82rem; padding:8px;">Sin solicitudes pendientes de clientes. 🎉</div>
+          </div>
+        </article>
+
+        <!-- CHULETA VISUAL DESPLEGABLE: REGLAS DE ORO DMM & SUBDIVX -->
+        <details class="glass-panel" style="margin-bottom:16px; padding:12px 16px; border:1px solid rgba(0,240,255,0.22);">
+          <summary style="cursor:pointer; font-weight:800; color:#00F0FF; font-size:0.85rem; list-style:none;">
+            📋 Reglas Rápidas: Qué Buscar y Filtrar en DMM y SubDivX (Toca para ver / ocultar) ▾
+          </summary>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; margin-top:12px; font-size:0.8rem; color:#CBD5E1; line-height:1.5;">
+            <div style="background:rgba(255,255,255,0.03); padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.07);">
+              <div style="font-weight:800; color:#34D399; margin-bottom:6px;">🧲 EN DMM (VIDEO / AUDIO):</div>
+              <div>1️⃣ <strong>Orden de filtro:</strong> escribe <code>lat</code> → si no hay verde, <code>spa</code> → si no, <code>multi</code> <em>(en series toca <strong>Packs</strong> primero)</em>.</div>
+              <div>2️⃣ <strong>El ganador tiene:</strong> botón verde <strong>⚡ Instant RD</strong> + <code>.mkv/.mp4</code> + <strong>1080p (2–14 GB)</strong> + <code>H.264/x265</code> + audio <code>AAC/AC3/DDP 5.1</code>.</div>
+              <div>3️⃣ <strong>Descartar siempre:</strong> <code>.avi/XviD</code> ❌ · <code>DTS-HD</code> solo ❌ · <code>Áudio</code> con tilde (Portugués) ❌ · <code>Hindi</code> ❌ · <code>VFF</code> (Francés) ❌ · <code>0%</code> sin semillas ❌.</div>
+              <div>4️⃣ <strong>Antes de pulsar 🧲 Usar:</strong> mira el nombre real en <em>Mis Torrents RD</em> para confirmar que es <code>.mkv/.mp4</code> y no un <code>.rar</code>/juego.</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,0.07);">
+              <div style="font-weight:800; color:#38BDF8; margin-bottom:6px;">💬 EN SUBDIVX / SUBDL (SUBTÍTULOS .SRT):</div>
+              <div>1️⃣ <strong>Caja principal SubDivX:</strong> escribe <strong>solo título + episodio</strong> (ej. <code>The Wire S02E01</code> o <code>La Haine</code>, <strong>NO</strong> pongas <code>BluRay</code> arriba).</div>
+              <div>2️⃣ <strong>Cajita Filtrar (derecha):</strong> ahí sí escribe <code>bluray</code> (o <code>criterion</code> / <code>web-dl</code>).</div>
+              <div>3️⃣ <strong>Evitar siempre:</strong> <code>DVDRip</code> ❌ · <code>XviD</code> ❌ · <code>CD1/CD2</code> ❌. Preferir <code>aRGENTeaM</code> / <code>Joy</code> / <code>William412</code>.</div>
+              <div>4️⃣ <strong>Subida en lote:</strong> selecciona todos los <code>.srt</code> con <code>Ctrl+A</code> (la app corrige tildes y detecta los episodios automáticamente).</div>
+            </div>
+          </div>
+        </details>
+
         <div class="operations-grid">
           <!-- CARD 1: PUBLICAR MAGNET EN 1 CLIC -->
           <article class="op-card glass-panel">
@@ -1397,7 +1437,7 @@
   <div id="toastNotification" class="toast-notification"></div>
 
   <!-- Scripts -->
-  <script src="js/admin.js?v=5.0"></script>
+  <script src="js/admin.js?v=5.1"></script>
 </body>
 
 </html>

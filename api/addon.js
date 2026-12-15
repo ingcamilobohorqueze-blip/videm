@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.12",
+  version: "2.0.0",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1643,35 +1643,40 @@ module.exports = async (req, res) => {
         return;
       }
 
-      // Tarjeta informativa + Notificación automática por WhatsApp al equipo técnico VIDEM:
-      // 1) Títulos de archivo con incompatibilidad conocida en reproductor nativo LG/Samsung (ej. La vendedora de rosas tt0157154)
-      // 2) Títulos en perfil LATAM sin pista verificada en Español Latino en Real-Debrid (ej. Cinema Paradiso, GoT S05, BB S05E12)
+      // =========================================================================
+      // CONCIERGE VIDEM v2.0: 3 Fichas finales obligatorias (Video, Audio, Subtítulos)
+      // Al presionar cualquiera, el cliente recibe confirmación automática por WhatsApp,
+      // se crea un Ticket en Bóveda 4K y se le avisa automáticamente cuando queda resuelto.
+      // =========================================================================
       const cleanReqId = String(id || '').replace(/\.json$/i, '');
       const baseImdbId = cleanReqId.split(':')[0];
-      const SMART_TV_COMPAT_DISCLAIMER_IDS = new Set(['tt0157154']);
-      const cachedMetaName = movieMetaCache.get(baseImdbId)?.meta?.name || '';
+      const cachedMetaName = movieMetaCache.get(baseImdbId)?.data?.name || '';
       const fallbackTitle = (curated[0]?.title || '').split('\n').pop()?.replace(/^🎬\s*/, '').slice(0, 80) || cleanReqId;
       const alertTitle = cachedMetaName || fallbackTitle;
 
-      if (!isDemo && region === 'latam') {
-        const hasVerifiedDebridLatino = curated.some(s =>
-          (s._bucket === 'latino' && (s.name || '').indexOf('(WEB)') === -1 && !/addon\.peerflix\.mov/i.test(s.url || '')) ||
-          s._bucket === 'multilang'
-        );
+      if (!isDemo) {
+        const baseNotify = `https://videm.tv/api/notify-audio-request?id=${encodeURIComponent(cleanReqId)}&type=${encodeURIComponent(type)}&token=${encodeURIComponent(clientToken)}&title=${encodeURIComponent(alertTitle)}`;
+        const audioCardName = region === 'es' ? '🎙️ VIDEM • SOLICITAR CASTELLANO' : '🎙️ VIDEM • SOLICITAR AUDIO LATINO';
+        const audioCardReason = region === 'es' ? 'audio_es' : 'audio_latino';
+        const audioCardLabel = region === 'es' ? 'Castellano (España)' : 'Español Latino';
 
-        if (SMART_TV_COMPAT_DISCLAIMER_IDS.has(baseImdbId)) {
-          curated.push({
-            name: '📺 VIDEM • COMPATIBILIDAD TV',
-            title: 'ℹ️ TÍTULO CLÁSICO EN OPTIMIZACIÓN PARA SMART TV\nPor la antigüedad del formato de archivo, su compatibilidad nativa en Smart TVs LG/Samsung está en proceso de optimización (reproduce sin problema en TV Box, PC o celular).\n🔔 Presiona aquí para notificar a nuestro equipo y priorizar su carga.',
-            url: `https://videm.tv/api/notify-audio-request?id=${encodeURIComponent(cleanReqId)}&type=${encodeURIComponent(type)}&token=${encodeURIComponent(clientToken)}&title=${encodeURIComponent(alertTitle)}&reason=smarttv_compat`
-          });
-        } else if (!hasVerifiedDebridLatino) {
-          curated.push({
-            name: '🎙️ VIDEM • AUDIO LATINO EN PROCESO',
-            title: 'ℹ️ AUDIO LATINO EN PROCESO DE CARGA\nPor la antigüedad o disponibilidad de archivo, este título aún no cuenta con pista verificada en Español Latino en nuestra bóveda.\n🔔 Presiona aquí para enviarnos una alerta automática y priorizar su incorporación.',
-            url: `https://videm.tv/api/notify-audio-request?id=${encodeURIComponent(cleanReqId)}&type=${encodeURIComponent(type)}&token=${encodeURIComponent(clientToken)}&title=${encodeURIComponent(alertTitle)}&reason=audio_latino`
-          });
-        }
+        curated.push(
+          {
+            name: '🛠️ VIDEM • AJUSTAR VIDEO',
+            title: 'ℹ️ ¿EL VIDEO NO ABRE O MUESTRA ERROR EN TU TV?\nPresiona aquí para reportar el formato automáticamente.\n💬 Te confirmaremos por WhatsApp y te avisaremos en cuanto quede optimizado.',
+            url: `${baseNotify}&reason=video`
+          },
+          {
+            name: audioCardName,
+            title: `ℹ️ ¿NO ENCUENTRAS AUDIO EN ${audioCardLabel.toUpperCase()}?\nPresiona aquí para solicitar la pista en ${audioCardLabel}.\n💬 Te avisaremos por WhatsApp automáticamente apenas quede disponible.`,
+            url: `${baseNotify}&reason=${audioCardReason}`
+          },
+          {
+            name: '💬 VIDEM • AJUSTAR SUBTÍTULOS',
+            title: 'ℹ️ ¿FALTAN SUBTÍTULOS O ESTÁN DESFASADOS?\nPresiona aquí para solicitar subtítulos en Español sincronizados.\n💬 Te avisaremos por WhatsApp en cuanto queden listos en tu televisor.',
+            url: `${baseNotify}&reason=subtitles`
+          }
+        );
       }
 
       // Filtro Marca Blanca 100% VIDEM: jamás exponer "Real-Debrid", "RD+", "Torrentio", "Peerflix", "Comet" ni "Addon Latam" al cliente

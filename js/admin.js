@@ -1577,25 +1577,59 @@ function applyVaultDeepLinkFromUrl() {
     const vSeason = params.get('vault_season') || '';
     const vEp = params.get('vault_ep') || '';
     const vTitle = params.get('vault_title') || '';
+    const vReason = params.get('vault_reason') || 'audio_latino';
 
+    prefillVaultFromTicket({
+      imdb_id: vImdb,
+      media_type: vType,
+      season: vSeason,
+      episode: vEp,
+      title: vTitle,
+      reason: vReason
+    });
+    switchTab('tab-vault');
+  } catch (e) { }
+}
+
+function prefillVaultFromTicket(t) {
+  const isSub = t.reason === 'subtitles';
+  if (isSub) {
+    const imdbEl = document.getElementById('vaultSubImdbId');
+    const typeEl = document.getElementById('vaultSubMediaType');
+    const seasonEl = document.getElementById('vaultSubSeason');
+    const epEl = document.getElementById('vaultSubEpisode');
+    const titleEl = document.getElementById('vaultSubTitle');
+    if (imdbEl) imdbEl.value = t.imdb_id || '';
+    if (typeEl) typeEl.value = t.media_type === 'series' ? 'series' : 'movie';
+    onVaultSubTypeChange();
+    if (seasonEl) seasonEl.value = t.season || '';
+    if (epEl) epEl.value = t.episode || '';
+    if (titleEl) titleEl.value = t.title || '';
+    document.getElementById('vaultSubForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast(`💬 Formulario de Subtítulos pre-llenado: ${t.title || t.imdb_id}`);
+  } else {
     const imdbEl = document.getElementById('vaultImdbId');
     const typeEl = document.getElementById('vaultMediaType');
     const seasonEl = document.getElementById('vaultSeason');
     const epEl = document.getElementById('vaultEpisode');
     const titleEl = document.getElementById('vaultTitle');
-
-    if (imdbEl) imdbEl.value = vImdb;
-    if (typeEl) typeEl.value = vType;
+    const audioEl = document.getElementById('vaultAudio');
+    if (imdbEl) imdbEl.value = t.imdb_id || '';
+    if (typeEl) typeEl.value = t.media_type === 'series' ? 'series' : 'movie';
     onVaultTypeChange();
-    if (seasonEl && vSeason) seasonEl.value = vSeason;
-    // Dejar episodio vacío por defecto si quiere cargar el pack de la temporada, o mostrar pista en placeholder
-    if (epEl && vEp) epEl.placeholder = `Cliente pidió Ep ${vEp} (vacío = Pack Temporada completa)`;
-    if (titleEl && vTitle) titleEl.value = vTitle;
-
+    if (seasonEl) seasonEl.value = t.season || '';
+    if (epEl) {
+      epEl.value = '';
+      epEl.placeholder = t.episode ? `Cliente pidió Ep ${t.episode} (vacío = Pack Temporada completa)` : 'Vacío = auto-mapear toda la temporada';
+    }
+    if (titleEl) titleEl.value = t.title || '';
+    if (audioEl) {
+      audioEl.value = t.reason === 'audio_es' ? 'es' : 'latam';
+    }
     updateVaultShortcutLinks();
-    switchTab('tab-vault');
-    showToast(`🧲 Solicitud cargada: ${vTitle || vImdb}`);
-  } catch (e) { }
+    document.getElementById('vaultPublishForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    showToast(`🧲 Formulario pre-llenado: ${t.title || t.imdb_id}. Toca "Abrir DMM" para buscar el hash.`);
+  }
 }
 
 function onVaultTypeChange() {
@@ -1741,6 +1775,7 @@ async function loadVaultData(notify = false) {
 
     if (notify) showToast('🔄 Bóveda VIDEM y Real-Debrid actualizados');
     loadVaultSubtitles();
+    loadVaultTickets();
   } catch (err) {
     if (notify) showToast('⚠️ ' + err.message);
   }
@@ -2054,6 +2089,91 @@ async function deleteVaultSubtitle(id, title) {
     if (data.success) {
       showToast('🗑️ Subtítulo eliminado de la Bóveda');
       loadVaultSubtitles();
+    }
+  } catch (e) { }
+}
+
+// =========================================================================
+// 13. BANDEJA DE TICKETS CONCIERGE (SOLICITUDES DESDE SMART TV)
+// =========================================================================
+
+let cachedVaultTickets = [];
+
+async function loadVaultTickets() {
+  const listEl = document.getElementById('vaultTicketsList');
+  const badgeEl = document.getElementById('vaultTicketsCountBadge');
+  const missingBanner = document.getElementById('vaultTicketsTableMissingBanner');
+  if (!listEl) return;
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=tickets`, {
+      method: 'GET',
+      headers: { ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {}) }
+    });
+    const data = await res.json();
+    if (missingBanner) missingBanner.style.display = data.tableMissing ? 'block' : 'none';
+    const items = Array.isArray(data.items) ? data.items : [];
+    cachedVaultTickets = items;
+    if (badgeEl) badgeEl.textContent = `${items.length} pendiente(s)`;
+    if (items.length === 0) {
+      listEl.innerHTML = '<div style="color:#64748B; font-size:0.82rem; padding:8px;">Sin solicitudes pendientes de clientes. 🎉</div>';
+      return;
+    }
+
+    const reasonLabels = {
+      video: '🛠️ Video / Formato',
+      smarttv_compat: '🛠️ Video / Formato',
+      audio_latino: '🎙️ Audio Latino',
+      audio_es: '🎙️ Castellano',
+      subtitles: '💬 Subtítulos'
+    };
+
+    listEl.innerHTML = items.map((t, idx) => {
+      const epStr = t.media_type === 'series' && t.season ? ` · T${t.season}${t.episode ? `E${t.episode}` : ''}` : '';
+      const rBadge = reasonLabels[t.reason] || '🎙️ Audio';
+      const sourceHref = t.reason === 'subtitles'
+        ? 'https://www.subdivx.com'
+        : (t.media_type === 'series'
+          ? `https://debridmediamanager.com/show/${encodeURIComponent(t.imdb_id)}/${t.season || 1}`
+          : `https://debridmediamanager.com/movie/${encodeURIComponent(t.imdb_id)}`);
+      const sourceBtnLabel = t.reason === 'subtitles' ? '🌐 SubDivX' : '⚡ DMM';
+      return `
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px; border-radius:10px; background:rgba(245,158,11,0.06); border:1px solid rgba(245,158,11,0.28);">
+          <div style="min-width:0; flex:1;">
+            <div style="font-size:0.84rem; font-weight:700; color:#F8FAFC;">
+              ${escapeHtml(t.title || t.imdb_id)}<span style="color:#00F0FF;">${escapeHtml(epStr)}</span>
+              <span style="font-size:0.72rem; background:rgba(245,158,11,0.18); color:#FBBF24; padding:2px 8px; border-radius:999px; margin-left:6px;">${rBadge}</span>
+            </div>
+            <div style="font-size:0.74rem; color:#94A3B8; margin-top:3px;">
+              👤 ${escapeHtml(t.client_name || 'Cliente VIP')}${t.client_phone ? ` (+${escapeHtml(t.client_phone)})` : ''} · <code>${escapeHtml(t.imdb_id)}</code>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="prefillVaultFromTicket(cachedVaultTickets[${idx}])">
+              <span>⚡ Pre-llenar</span>
+            </button>
+            <a href="${sourceHref}" target="_blank" class="btn btn-secondary btn-sm">
+              <span>${sourceBtnLabel}</span>
+            </a>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#94A3B8;" onclick="dismissVaultTicket('${escapeHtml(t.id)}')">
+              <span>✕</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (e) { }
+}
+
+async function dismissVaultTicket(id) {
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=tickets&id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {}) }
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast('✅ Ticket cerrado');
+      loadVaultTickets();
     }
   } catch (e) { }
 }

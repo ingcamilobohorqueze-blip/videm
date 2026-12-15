@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "1.9.10",
+  version: "1.9.11",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1193,11 +1193,14 @@ module.exports = async (req, res) => {
         const isLatamWebUnconfirmed = isFromLatamWeb && /idioma sin confirmar/i.test(displayTitle);
 
         // Tags explícitos de audio latino real / confirmado (Doblaje, Dual Lat, DDP Latino, trackers especializados)
-        // OJO: multi-audio o dual-audio sin 'lat' NO es latino; los filenames sintéticos de Addon Latam (.m3u8) NO cuentan como Debrid confirmado;
-        // y los releases YTS/YIFY (ej. [YTS.MX]) nunca traen doblaje latino salvo que el propio archivo indique dual-lat/audio-lat.
-        const isYtsRelease = /\byts\b|yts\.mx|yify/i.test(filenameLower) || /\[yts\.mx\]/i.test(lower);
-        const hasFilenameExplicitLatino = /audio[\s:._-]*lat|latino[\s:._-]*audio|dual[\s:._-]*(?:audio[\s:._-]*)?lat|multi[\s:._-]*(?:audio[\s:._-]*)?lat|doblaje[\s:._-]*lat|\blatino\b/i.test(filenameLower);
+        // OJO: si el stream proviene de nuestra Bóveda Compartida VIDEM (curado manualmente por Admin), siempre se confía en su etiqueta y tiene prioridad máxima
+        const isFromSharedVault = String(stream.behaviorHints?.bingeGroup || '').startsWith('videm-vault|');
+        const isYtsRelease = !isFromSharedVault && (/\byts\b|yts\.mx|yify/i.test(filenameLower) || /\[yts\.mx\]/i.test(lower));
+        const hasFilenameExplicitLatino = isFromSharedVault
+          ? /audio latino|dual-lat|🇲🇽/i.test(displayTitle)
+          : /audio[\s:._-]*lat|latino[\s:._-]*audio|dual[\s:._-]*(?:audio[\s:._-]*)?lat|multi[\s:._-]*(?:audio[\s:._-]*)?lat|doblaje[\s:._-]*lat|\blatino\b/i.test(filenameLower);
         const hasExplicitAudioLatinoTrack = !isFromLatamWeb && (!isYtsRelease || hasFilenameExplicitLatino) && (
+          (isFromSharedVault && hasFilenameExplicitLatino) ||
           /audio[\s:._-]*lat|latino[\s:._-]*audio|dual[\s:._-]*(?:audio[\s:._-]*)?lat|multi[\s:._-]*(?:audio[\s:._-]*)?lat|doblaje[\s:._-]*lat|latino[\s:._-]*ddp|latino[\s:._-]*ac3|latino[\s:._-]*5\.1|latino[\s:._-]*eac3|cinecalidad|pelisenhd|hackstore|mega1080p|compucalitv|yaske|pedrop/i.test(lower) ||
           (/dual[\s:._-]*lat/i.test(lower) && !/sub/i.test(lower))
         );
@@ -1415,6 +1418,7 @@ module.exports = async (req, res) => {
 
         const isInstantCached = /\[rd\+\]|\[rd⚡\]/i.test(stream.name || '');
         if (isInstantCached) priority += 15;
+        if (isFromSharedVault) priority += 120; // Curaduría manual del Admin en Bóveda VIDEM siempre prevalece sobre scrapers públicos
         if (/addon\.peerflix\.mov/i.test(streamUrl)) priority -= 12; // Peerflix no verifica DMCA en RD (evitar pantalla "Fichero borrado")
         if (isFromLatamWeb) {
           // Priorizar MP4/MKV directos estables (workers.dev, cdn.vids.st, vidcache.net, sendvid) sobre proxies /px/ (vibuxer/StreamWish)

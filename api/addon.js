@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "2.0.0",
+  version: "2.0.1",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1628,15 +1628,22 @@ module.exports = async (req, res) => {
       }
 
       // Si aún no hay copias verificadas en HD/4K (este aviso desaparece automáticamente en cuanto exista al menos 1 opción verificada)
-      // Usamos url de video corto de marca VIDEM en lugar de solo externalUrl para que TODOS los Smart TVs (LG, Samsung, Android TV) muestren siempre la tarjeta
+      // Al presionar esta tarjeta, activa el Radar de Estrenos VIDEM y avisa al cliente por WhatsApp el mismo día que salga en 1080p/4K oficial.
       if (curated.length === 0) {
-        const waContact = region === 'es' ? '+34 746 05 77 76' : '+57 301 556 8904';
+        const cleanEmptyId = String(id || '').replace(/\.json$/i, '');
+        const baseEmptyImdb = cleanEmptyId.split(':')[0];
+        const emptyTitle = movieMetaCache.get(baseEmptyImdb)?.data?.name || cleanEmptyId;
+        const radarUrl = isDemo
+          ? 'https://videm.tv/assets/logo-reveal-laser-16x9-1080p.webm'
+          : `https://videm.tv/api/notify-audio-request?id=${encodeURIComponent(cleanEmptyId)}&type=${encodeURIComponent(type)}&token=${encodeURIComponent(clientToken)}&title=${encodeURIComponent(emptyTitle)}&reason=watching_release`;
         sendJson(200, {
           streams: [
             {
-              name: "⏳ VIDEM • BAJO PEDIDO",
-              title: `🎬 ESTADO: EN CINES O SIN COPIA OFICIAL CARGADA AÚN\nEste título aún está en cines o todavía no cuenta con una copia oficial cargada en nuestra bóveda.\n✨ Puedes solicitarlo en tu App VIDEM (videm.tv/app) o escribirnos al ${waContact}.`,
-              url: 'https://videm.tv/assets/logo-reveal-laser-16x9-1080p.webm'
+              name: "⏳ VIDEM • EN CINES (AVISARME)",
+              title: isDemo
+                ? "🎬 ESTADO: ESTRENO EN CINES (SIN COPIA DIGITAL 4K AÚN)\nEn VIDEM bloqueamos grabaciones de cámara (CAM) para proteger tu experiencia 4K.\n✨ Activa tu Membresía VIP para recibir alertas automáticas el día del estreno digital."
+                : "🎬 ESTADO: ESTRENO EN CINES (SIN COPIA DIGITAL 4K AÚN)\nBloqueamos grabaciones de cámara (CAM) para proteger tu calidad 4K.\n📡 Presiona aquí para activar el Radar VIDEM: te avisaremos por WhatsApp el mismo día que salga en 1080p/4K oficial.",
+              url: radarUrl
             }
           ]
         });

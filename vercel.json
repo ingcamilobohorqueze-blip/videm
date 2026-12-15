@@ -127,6 +127,10 @@
       "destination": "/api/request-title?mode=vault"
     },
     {
+      "source": "/api/release-radar",
+      "destination": "/api/cron-rotate-demo?mode=radar"
+    },
+    {
       "source": "/tv-co",
       "destination": "/api/trex?lista=co"
     },

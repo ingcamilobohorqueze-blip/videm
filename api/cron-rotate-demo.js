@@ -274,6 +274,11 @@ async function ensureDemoAddons(authKey) {
 }
 
 module.exports = async (req, res) => {
+  // Ruta delegada para el Radar Diario de Estrenos (/api/release-radar) — mantiene <=12 Serverless Functions en Vercel Hobby
+  if (req.query?.mode === 'radar' || String(req.url || '').startsWith('/api/release-radar')) {
+    return require('../lib/release-radar')(req, res);
+  }
+
   try {
     const now = new Date();
 

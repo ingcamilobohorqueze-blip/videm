@@ -2124,7 +2124,8 @@ async function loadVaultTickets() {
       smarttv_compat: '🛠️ Video / Formato',
       audio_latino: '🎙️ Audio Latino',
       audio_es: '🎙️ Castellano',
-      subtitles: '💬 Subtítulos'
+      subtitles: '💬 Subtítulos',
+      watching_release: '📡 Radar Estreno (En Cines)'
     };
 
     listEl.innerHTML = items.map((t, idx) => {
@@ -2176,6 +2177,26 @@ async function dismissVaultTicket(id) {
       loadVaultTickets();
     }
   } catch (e) { }
+}
+
+async function runReleaseRadarNow() {
+  const btn = document.getElementById('btnRunReleaseRadar');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span>⏳ Escaneando estrenos...</span>'; }
+  showToast('📡 Ejecutando Radar de Estrenos contra cartelera TMDB y lista de espera...');
+  try {
+    const res = await fetch(`${getApiBase()}/api/release-radar`, { method: 'GET' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || 'Error ejecutando radar');
+    const rel = (data.releasedTitles || []).length;
+    const miss = (data.missingLatinoAlerts || []).length;
+    const scanned = (data.tmdbScanned || []).length;
+    showToast(`📡 Radar OK: ${scanned} estrenos revisados · ${rel} liberados · ${miss} pendientes de Latino${data.adminNotified ? ' (Resumen enviado a WhatsApp)' : ''}`);
+    loadVaultTickets();
+  } catch (err) {
+    showToast('❌ Radar error: ' + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<span>📡 Radar Estrenos</span>'; }
+  }
 }
 
 document.addEventListener('DOMContentLoaded', () => {

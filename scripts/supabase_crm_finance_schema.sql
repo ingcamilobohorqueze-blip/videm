@@ -9,10 +9,10 @@ CREATE TABLE IF NOT EXISTS team_members (
     username VARCHAR(50) UNIQUE NOT NULL,
     full_name VARCHAR(120) NOT NULL,
     email VARCHAR(120),
-    role VARCHAR(30) NOT NULL CHECK (role IN ('superadmin', 'finance_ops', 'advisor')),
-    tier VARCHAR(30) NOT NULL DEFAULT 'sales_co_us' CHECK (tier IN ('owner', 'finance', 'partner_es', 'sales_co_us')),
+    role VARCHAR(30) NOT NULL CHECK (role IN ('superadmin', 'finance_ops', 'advisor', 'ally')),
+    tier VARCHAR(30) NOT NULL DEFAULT 'sales_co_us' CHECK (tier IN ('owner', 'finance', 'partner_es', 'sales_co_us', 'ally_one_shot', 'ally_creator')),
     region VARCHAR(10) NOT NULL DEFAULT 'CO' CHECK (region IN ('ALL', 'ES', 'CO', 'US')),
-    renewal_rate NUMERIC(4,2) NOT NULL DEFAULT 0.70, -- 1.00 Socio España | 0.70 Asesores externos CO/US
+    renewal_rate NUMERIC(4,2) NOT NULL DEFAULT 1.00, -- 1.00 igual en venta nueva y mantenimiento (50% ES / 40% CO-US)
     advisor_code VARCHAR(40) UNIQUE,
     pass_hash VARCHAR(128) NOT NULL,
     active BOOLEAN DEFAULT TRUE,
@@ -39,8 +39,9 @@ CREATE TABLE IF NOT EXISTS crm_clients (
     rd_token TEXT,
     -- Estado & Atribución
     status VARCHAR(30) NOT NULL DEFAULT 'Pendiente Pago',
-    source_type VARCHAR(30) NOT NULL DEFAULT 'organic' CHECK (source_type IN ('advisor', 'referral', 'organic', 'flyer')),
+    source_type VARCHAR(30) NOT NULL DEFAULT 'organic' CHECK (source_type IN ('advisor', 'referral', 'organic', 'flyer', 'ally_one_shot', 'ally_creator')),
     advisor_id UUID REFERENCES team_members(id) ON DELETE SET NULL,
+    ally_id UUID REFERENCES team_members(id) ON DELETE SET NULL,
     referred_by_client_id VARCHAR(64) REFERENCES crm_clients(id) ON DELETE SET NULL,
     referral_code VARCHAR(40) UNIQUE,
     referral_bonus_days_pending INT NOT NULL DEFAULT 0,
@@ -70,11 +71,21 @@ CREATE TABLE IF NOT EXISTS crm_payments (
     reference TEXT,
     status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
     is_referral_first_month BOOLEAN DEFAULT FALSE,
+    rd_cost_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+    backend_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+    gateway_fee_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+    net_profit_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
     commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
     commission_status VARCHAR(20) NOT NULL DEFAULT 'none' CHECK (commission_status IN ('none', 'pending_payout', 'paid')),
     commission_paid_at TIMESTAMP WITH TIME ZONE,
     commission_paid_by VARCHAR(60),
     commission_payout_note TEXT,
+    ally_id UUID REFERENCES team_members(id) ON DELETE SET NULL,
+    ally_commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+    ally_commission_status VARCHAR(20) NOT NULL DEFAULT 'none' CHECK (ally_commission_status IN ('none', 'pending_payout', 'paid')),
+    ally_commission_paid_at TIMESTAMP WITH TIME ZONE,
+    ally_commission_paid_by VARCHAR(60),
+    ally_commission_payout_note TEXT,
     approved_by VARCHAR(60),
     approved_at TIMESTAMP WITH TIME ZONE,
     created_by VARCHAR(60),
@@ -129,8 +140,34 @@ VALUES
   ('camilo',   'Camilo Bohórquez (Super Admin)',    'ing.camilobohorqueze@gmail.com', 'superadmin',  'owner',       'ALL', 1.00, 'VIDEM-HQ',   '02aed94bc31e0a193d40f71310f83a682781fc35a6395325cc5ee35603077391'),
   ('natalia',  'Natalia Arias (Finanzas & Control)', 'mona_arias@hotmail.com',        'finance_ops', 'finance',     'ALL', 1.00, 'LEVANNA-FIN','9e963d8b15c197f4dcf940bd3ecb133a839248319df81c7718158e694dae4d96'),
   ('espana',   'Socio España (Operación ES)',       NULL,                             'advisor',     'partner_es',  'ES',  1.00, 'ES-SOCIO',   'df112ad1ee85861bb48c40ed1c1592ddf94fd31dd58e39b2a89e811717869f91'),
-  ('colombia', 'Asesor Colombia & USA',             NULL,                             'advisor',     'sales_co_us', 'CO',  0.70, 'CO-ASESOR',  'cb6fcb54b7b90db939d49de31531789ada5c26123ed1a0dbb36c1d5d0fce602c')
+  ('colombia', 'Asesor Colombia & USA',             NULL,                             'advisor',     'sales_co_us', 'CO',  1.00, 'CO-ASESOR',  'cb6fcb54b7b90db939d49de31531789ada5c26123ed1a0dbb36c1d5d0fce602c')
 ON CONFLICT (username) DO NOTHING;
+
+-- ============================================================================
+-- MIGRACIÓN SEGURA PARA BASES DE DATOS YA EXISTENTES (Idempotente)
+-- Ejecutar este bloque en Supabase SQL Editor para actualizar tablas ya creadas
+-- ============================================================================
+ALTER TABLE team_members DROP CONSTRAINT IF EXISTS team_members_role_check;
+ALTER TABLE team_members ADD CONSTRAINT team_members_role_check CHECK (role IN ('superadmin', 'finance_ops', 'advisor', 'ally'));
+ALTER TABLE team_members DROP CONSTRAINT IF EXISTS team_members_tier_check;
+ALTER TABLE team_members ADD CONSTRAINT team_members_tier_check CHECK (tier IN ('owner', 'finance', 'partner_es', 'sales_co_us', 'ally_one_shot', 'ally_creator'));
+UPDATE team_members SET renewal_rate = 1.00 WHERE role = 'advisor' AND renewal_rate < 1.00;
+
+ALTER TABLE crm_clients DROP CONSTRAINT IF EXISTS crm_clients_source_type_check;
+ALTER TABLE crm_clients ADD CONSTRAINT crm_clients_source_type_check CHECK (source_type IN ('advisor', 'referral', 'organic', 'flyer', 'ally_one_shot', 'ally_creator'));
+ALTER TABLE crm_clients ADD COLUMN IF NOT EXISTS ally_id UUID REFERENCES team_members(id) ON DELETE SET NULL;
+
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS rd_cost_amount NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS backend_amount NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS gateway_fee_amount NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS net_profit_amount NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS ally_id UUID REFERENCES team_members(id) ON DELETE SET NULL;
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS ally_commission_amount NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS ally_commission_status VARCHAR(20) NOT NULL DEFAULT 'none' CHECK (ally_commission_status IN ('none', 'pending_payout', 'paid'));
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS ally_commission_paid_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS ally_commission_paid_by VARCHAR(60);
+ALTER TABLE crm_payments ADD COLUMN IF NOT EXISTS ally_commission_payout_note TEXT;
+CREATE INDEX IF NOT EXISTS idx_crm_payments_ally ON crm_payments(ally_id);
 
 -- SEMILLA DE CLIENTES INICIALES (Migración base)
 INSERT INTO crm_clients (id, name, phone, region, currency, entity, plan, price_amount, price_label, audio_region, stremio_user, stremio_pass, rd_email, rd_username_suggested, rd_token, status, source_type, referral_code, start_date, end_date, notes, created_by, approved_by)

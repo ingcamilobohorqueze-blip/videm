@@ -6,42 +6,55 @@ const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY || 'eyJhbGciOiJIUzI1NiIsIn
 const TOKEN_SECRET = process.env.VIDEM_ADMIN_SECRET || 'videm_levanna_rbac_hmac_2026_secret_key';
 const PASS_SALT = 'videm_rbac_v1:';
 
-// Esquema oficial de precios y comisiones (sincronizado con calculadora-costos-comisiones.html)
+// Esquema oficial de precios, costos intocables y comisiones (sincronizado con calculadora-costos-comisiones.html)
+// Utilidad Neta = price - rawCost - backend - gateway (Backend es intocable, no hace parte de la utilidad)
+// Comerciales: 50% ES / 40% CO & US (misma comisión en venta nueva y mantenimiento: renewal_rate = 1.00)
+// Aliados: Activación Única (50% ES / 40% CO-US solo Mes 1) | Creador Recurrente (20% recurrente, resto al comercial)
 const PRICING_RULES = {
   ES: {
     currency: 'EUR',
     entity: 'levanna_llc',
+    commRate: 0.50,
+    creatorRate: 0.20,
     plans: {
-      'Pase Mensual Flex': { days: 30, price: 9.99, label: '9,99 €', commPartner: 2.40, commStandard: 1.80 },
-      'Trimestral VIP':    { days: 90, price: 27.99, label: '27,99 €', commPartner: 7.20, commStandard: 5.00 },
-      'Semestral VIP':     { days: 180, price: 49.99, label: '49,99 €', commPartner: 14.50, commStandard: 10.00 },
-      'Anual Fundadores':  { days: 365, price: 89.99, label: '89,99 €', commPartner: 25.00, commStandard: 18.00 },
-      'Demo VIP':          { days: 1, price: 0, label: 'Cortesía', commPartner: 0, commStandard: 0 }
+      'Pase Mensual Flex': { days: 30,  price: 9.99,  rawCost: 4.00,  backend: 1.50,  gateway: 0.50, label: '9,99 €' },
+      'Trimestral VIP':    { days: 90,  price: 27.99, rawCost: 9.00,  backend: 3.50,  gateway: 1.25, label: '27,99 €' },
+      'Semestral VIP':     { days: 180, price: 49.99, rawCost: 16.00, backend: 6.00,  gateway: 2.00, label: '49,99 €' },
+      'Anual Fundadores':  { days: 365, price: 89.99, rawCost: 32.00, backend: 10.00, gateway: 3.50, label: '89,99 €' },
+      'Demo VIP':          { days: 1,   price: 0,     rawCost: 0,     backend: 0,     gateway: 0,    label: 'Cortesía' }
     }
   },
   CO: {
     currency: 'COP',
     entity: 'levanna_sas',
+    commRate: 0.40,
+    creatorRate: 0.20,
     plans: {
-      'Pase Mensual Flex': { days: 30, price: 55000, label: '$55.000 COP', commPartner: 14000, commStandard: 10000 },
-      'Trimestral VIP':    { days: 90, price: 145000, label: '$145.000 COP', commPartner: 35000, commStandard: 25000 },
-      'Semestral VIP':     { days: 180, price: 240000, label: '$240.000 COP', commPartner: 65000, commStandard: 45000 },
-      'Anual Fundadores':  { days: 365, price: 440000, label: '$440.000 COP', commPartner: 115000, commStandard: 80000 },
-      'Demo VIP':          { days: 1, price: 0, label: 'Cortesía', commPartner: 0, commStandard: 0 }
+      'Pase Mensual Flex': { days: 30,  price: 55000,  rawCost: 18500,  backend: 6500,  gateway: 2500,  label: '$55.000 COP' },
+      'Trimestral VIP':    { days: 90,  price: 145000, rawCost: 42000,  backend: 15000, gateway: 6000,  label: '$145.000 COP' },
+      'Semestral VIP':     { days: 180, price: 240000, rawCost: 74000,  backend: 26000, gateway: 9000,  label: '$240.000 COP' },
+      'Anual Fundadores':  { days: 365, price: 440000, rawCost: 148000, backend: 42000, gateway: 16000, label: '$440.000 COP' },
+      'Demo VIP':          { days: 1,   price: 0,      rawCost: 0,      backend: 0,     gateway: 0,     label: 'Cortesía' }
     }
   },
   US: {
     currency: 'USD',
     entity: 'levanna_llc',
+    commRate: 0.40,
+    creatorRate: 0.20,
     plans: {
-      'Pase Mensual Flex': { days: 30, price: 14.99, label: '$14.99 USD', commPartner: 4.00, commStandard: 2.75 },
-      'Trimestral VIP':    { days: 90, price: 39.99, label: '$39.99 USD', commPartner: 10.00, commStandard: 7.50 },
-      'Semestral VIP':     { days: 180, price: 69.99, label: '$69.99 USD', commPartner: 20.00, commStandard: 14.00 },
-      'Anual Fundadores':  { days: 365, price: 119.99, label: '$119.99 USD', commPartner: 34.00, commStandard: 22.00 },
-      'Demo VIP':          { days: 1, price: 0, label: 'Cortesía', commPartner: 0, commStandard: 0 }
+      'Pase Mensual Flex': { days: 30,  price: 14.99,  rawCost: 4.50,  backend: 2.00,  gateway: 0.75, label: '$14.99 USD' },
+      'Trimestral VIP':    { days: 90,  price: 39.99,  rawCost: 10.15, backend: 4.50,  gateway: 1.50, label: '$39.99 USD' },
+      'Semestral VIP':     { days: 180, price: 69.99,  rawCost: 18.00, backend: 8.00,  gateway: 2.35, label: '$69.99 USD' },
+      'Anual Fundadores':  { days: 365, price: 119.99, rawCost: 36.00, backend: 14.00, gateway: 3.80, label: '$119.99 USD' },
+      'Demo VIP':          { days: 1,   price: 0,      rawCost: 0,     backend: 0,     gateway: 0,    label: 'Cortesía' }
     }
   }
 };
+
+function roundCurrency(amount, currency) {
+  return currency === 'COP' ? Math.round(amount) : Math.round(amount * 100) / 100;
+}
 
 function hashPassword(password) {
   return crypto.createHash('sha256').update(PASS_SALT + String(password)).digest('hex');
@@ -52,7 +65,7 @@ const FALLBACK_USERS = [
   { id: '00000000-0000-0000-0000-000000000001', username: 'camilo', full_name: 'Camilo Bohórquez (Super Admin)', email: 'ing.camilobohorqueze@gmail.com', role: 'superadmin', tier: 'owner', region: 'ALL', renewal_rate: 1.0, advisor_code: 'VIDEM-HQ', pass_hash: hashPassword('VidemAdmin2026!'), active: true },
   { id: '00000000-0000-0000-0000-000000000002', username: 'natalia', full_name: 'Natalia Arias (Finanzas & Control)', email: 'mona_arias@hotmail.com', role: 'finance_ops', tier: 'finance', region: 'ALL', renewal_rate: 1.0, advisor_code: 'LEVANNA-FIN', pass_hash: hashPassword('NataliaVidem2026!'), active: true },
   { id: '00000000-0000-0000-0000-000000000003', username: 'espana', full_name: 'Socio España (Operación ES)', email: null, role: 'advisor', tier: 'partner_es', region: 'ES', renewal_rate: 1.0, advisor_code: 'ES-SOCIO', pass_hash: hashPassword('VidemES2026!'), active: true },
-  { id: '00000000-0000-0000-0000-000000000004', username: 'colombia', full_name: 'Asesor Colombia & USA', email: null, role: 'advisor', tier: 'sales_co_us', region: 'CO', renewal_rate: 0.7, advisor_code: 'CO-ASESOR', pass_hash: hashPassword('VidemCO2026!'), active: true }
+  { id: '00000000-0000-0000-0000-000000000004', username: 'colombia', full_name: 'Asesor Colombia & USA', email: null, role: 'advisor', tier: 'sales_co_us', region: 'CO', renewal_rate: 1.0, advisor_code: 'CO-ASESOR', pass_hash: hashPassword('VidemCO2026!'), active: true }
 ];
 
 function signToken(payload) {
@@ -162,21 +175,55 @@ function buildRdUsernameSuggestion(stremioEmail) {
     .slice(0, 24);
 }
 
-function computeCommission({ region, plan, paymentType, advisor, isReferralFirstMonth }) {
-  if (!advisor) return 0;
-  // Regla España y general: el primer mes de un referido financia el mes gratis del referente (comisión 0)
-  if (isReferralFirstMonth && paymentType === 'new') return 0;
-
+function computePaymentSplit({ region, plan, paymentType, advisor, ally, isReferralFirstMonth }) {
   const regConfig = PRICING_RULES[region] || PRICING_RULES.CO;
   const planConfig = regConfig.plans[plan] || regConfig.plans['Pase Mensual Flex'];
-  if (!planConfig) return 0;
-
-  const baseComm = advisor.tier === 'partner_es' ? planConfig.commPartner : planConfig.commStandard;
-  if (paymentType === 'renewal') {
-    const rate = advisor.renewal_rate != null ? Number(advisor.renewal_rate) : (advisor.tier === 'partner_es' ? 1.0 : 0.7);
-    return Number((baseComm * rate).toFixed(2));
+  const flexPlan = regConfig.plans['Pase Mensual Flex'];
+  if (!planConfig || planConfig.price <= 0) {
+    return { rdCost: 0, backendCost: 0, gatewayFee: 0, netProfit: 0, advisorComm: 0, allyComm: 0 };
   }
-  return Number(baseComm.toFixed(2));
+
+  const curr = regConfig.currency;
+  const rdCost = roundCurrency(planConfig.rawCost || 0, curr);
+  const backendCost = roundCurrency(planConfig.backend || 0, curr);
+  const gatewayFee = roundCurrency(planConfig.gateway || 0, curr);
+  const netProfit = roundCurrency(Math.max(0, planConfig.price - rdCost - backendCost - gatewayFee), curr);
+
+  // Base repartible: en referido Mes 1, el plan 1 Mes Flex da 0 comisión (cubre mes gratis);
+  // en planes largos (>30d), se descuenta primero el costo del mes gratis (RD + Backend) y se reparte el excedente.
+  let distributable = netProfit;
+  if (isReferralFirstMonth && paymentType === 'new') {
+    if ((planConfig.days || 30) <= 30) {
+      return { rdCost, backendCost, gatewayFee, netProfit, advisorComm: 0, allyComm: 0 };
+    }
+    const freeMonthCost = roundCurrency((flexPlan.rawCost || 0) + (flexPlan.backend || 0), curr);
+    distributable = roundCurrency(Math.max(0, netProfit - freeMonthCost), curr);
+  }
+
+  let advisorComm = 0;
+  let allyComm = 0;
+
+  if (ally && ally.tier === 'ally_one_shot') {
+    // Aliado Activación Única: cobra comisión completa de entrada 1 sola vez; desde Mes 2 cobra el Comercial
+    if (paymentType === 'new') {
+      allyComm = roundCurrency(distributable * regConfig.commRate, curr);
+      advisorComm = 0;
+    } else {
+      allyComm = 0;
+      advisorComm = advisor ? roundCurrency(distributable * regConfig.commRate, curr) : 0;
+    }
+  } else if (ally && ally.tier === 'ally_creator') {
+    // Aliado Creador Recurrente: 20% recurrente siempre; Comercial de mantenimiento cobra el resto hasta el techo
+    allyComm = roundCurrency(distributable * regConfig.creatorRate, curr);
+    const maintRate = Math.max(0, regConfig.commRate - regConfig.creatorRate);
+    advisorComm = advisor ? roundCurrency(distributable * maintRate, curr) : 0;
+  } else if (advisor) {
+    // Comercial estándar / Socio España: 50% ES, 40% CO/US (100% igual en venta nueva y mantenimiento)
+    const rateMult = paymentType === 'renewal' && advisor.renewal_rate != null ? Number(advisor.renewal_rate) : 1.0;
+    advisorComm = roundCurrency(distributable * regConfig.commRate * rateMult, curr);
+  }
+
+  return { rdCost, backendCost, gatewayFee, netProfit, advisorComm, allyComm };
 }
 
 function sendJson(res, status, payload) {
@@ -301,11 +348,14 @@ module.exports = async (req, res) => {
     const expenses = Array.isArray(expensesRes.data) ? expensesRes.data : [];
     const team = isPrivileged && Array.isArray(teamRes.data) ? teamRes.data : [];
 
-    // Calcular reserva exacta "No Tocar" para bonos RD pendientes separada por moneda (COP, EUR, USD)
+    // Calcular reserva exacta "No Tocar" para bonos RD pendientes y Fondo Backend acumulado por moneda
     const rdBonusReserveByCurrency = { COP: 0, EUR: 0, USD: 0 };
     const rdBonusDaysByCurrency = { COP: 0, EUR: 0, USD: 0 };
+    const backendFundByCurrency = { COP: 0, EUR: 0, USD: 0 };
+    const approvedReferralsCountByClient = {};
     let rdBonusReserveEur = 0;
     let totalBonusDaysPending = 0;
+
     if (isPrivileged) {
       rawClients.forEach(c => {
         const pendingDays = Number(c.referral_bonus_days_pending || 0);
@@ -315,6 +365,28 @@ module.exports = async (req, res) => {
           rdBonusDaysByCurrency[curr] += pendingDays;
           rdBonusReserveByCurrency[curr] = Number((rdBonusReserveByCurrency[curr] + computeOptimalRdReserve(pendingDays, curr)).toFixed(2));
           rdBonusReserveEur = Number((rdBonusReserveEur + computeOptimalRdReserve(pendingDays, 'EUR')).toFixed(2));
+        }
+      });
+
+      // Fondo Backend acumulado (pagos aprobados menos gastos de categoría Backend/Infra)
+      payments.forEach(p => {
+        if (p.status !== 'approved') return;
+        const curr = ['COP', 'EUR', 'USD'].includes(p.currency) ? p.currency : 'COP';
+        const regCfg = PRICING_RULES[p.region] || (curr === 'EUR' ? PRICING_RULES.ES : (curr === 'USD' ? PRICING_RULES.US : PRICING_RULES.CO));
+        const planCfg = regCfg.plans[p.plan];
+        const beAmt = Number(p.backend_amount || (planCfg ? planCfg.backend : 0) || 0);
+        backendFundByCurrency[curr] = roundCurrency(backendFundByCurrency[curr] + beAmt, curr);
+      });
+      expenses.forEach(e => {
+        if (e.category === 'Backend/Infra' && ['COP', 'EUR', 'USD'].includes(e.currency)) {
+          backendFundByCurrency[e.currency] = roundCurrency(backendFundByCurrency[e.currency] - Number(e.amount || 0), e.currency);
+        }
+      });
+
+      // Conteo de referidos aprobados por cliente (para insignia ⭐ Candidato a Aliado cuando >= 6)
+      referrals.forEach(r => {
+        if (r.status === 'approved_pending_rd' || r.status === 'provisioned_rd') {
+          approvedReferralsCountByClient[r.referrer_client_id] = (approvedReferralsCountByClient[r.referrer_client_id] || 0) + 1;
         }
       });
     }
@@ -332,6 +404,8 @@ module.exports = async (req, res) => {
       rdBonusReserveEur,
       rdBonusReserveByCurrency,
       rdBonusDaysByCurrency,
+      backendFundByCurrency,
+      approvedReferralsCountByClient,
       totalBonusDaysPending
     });
   }
@@ -359,21 +433,37 @@ module.exports = async (req, res) => {
     const teamRes = await sbRequest('/rest/v1/team_members?active=eq.true');
     const team = Array.isArray(teamRes.data) ? teamRes.data : [];
 
-    let sourceType = ['advisor', 'referral', 'organic', 'flyer'].includes(body.source_type) ? body.source_type : 'organic';
+    let sourceType = ['advisor', 'referral', 'organic', 'flyer', 'ally_one_shot', 'ally_creator'].includes(body.source_type) ? body.source_type : 'organic';
     let advisorId = body.advisor_id || null;
+    let allyId = (sourceType === 'ally_one_shot' || sourceType === 'ally_creator') ? (body.ally_id || null) : null;
 
     if (isAdvisor) {
       sourceType = body.referred_by_client_id ? 'referral' : 'advisor';
       advisorId = currentUser.id;
+      allyId = null;
     } else if (region === 'ES' && !advisorId) {
-      // Regla: Cartera de España pertenece 100% al Socio España (cuñado)
-      const esPartner = team.find(t => t.tier === 'partner_es' || t.region === 'ES');
+      // Regla: Cartera de España pertenece 100% al Socio España
+      const esPartner = team.find(t => t.tier === 'partner_es' || (t.role === 'advisor' && t.region === 'ES'));
       if (esPartner) advisorId = esPartner.id;
     }
 
     const advisorObj = team.find(t => t.id === advisorId) || null;
+    const allyObj = team.find(t => t.id === allyId) || null;
     const referredByClientId = sourceType === 'referral' ? (body.referred_by_client_id || null) : null;
     const isReferralFirstMonth = Boolean(referredByClientId);
+
+    // Candado anti auto-referido: verificar que el referente no tenga el mismo WhatsApp
+    if (referredByClientId) {
+      const refChk = await sbRequest(`/rest/v1/crm_clients?id=eq.${encodeURIComponent(referredByClientId)}&limit=1`);
+      const referrerClient = Array.isArray(refChk.data) ? refChk.data[0] : null;
+      if (referrerClient) {
+        const cleanNew = phone.replace(/[^0-9]/g, '');
+        const cleanRef = String(referrerClient.phone || '').replace(/[^0-9]/g, '');
+        if (cleanNew.length >= 7 && cleanNew === cleanRef) {
+          return sendJson(res, 400, { success: false, error: 'Bloqueado (Anti-fraude): no se permite auto-referido con el mismo número de WhatsApp.' });
+        }
+      }
+    }
 
     // Estado inicial: Asesores SIEMPRE crean en 'Pendiente Pago' (requiere aprobación de Natalia).
     // Natalia y Camilo pueden crear directo como Activo o Pendiente Pago.
@@ -412,6 +502,7 @@ module.exports = async (req, res) => {
       status: initialStatus,
       source_type: sourceType,
       advisor_id: advisorId,
+      ally_id: allyId,
       referred_by_client_id: referredByClientId,
       referral_code: referralCode,
       referral_bonus_days_pending: 0,
@@ -431,11 +522,12 @@ module.exports = async (req, res) => {
     // Crear registro de pago (excepto si es Demo de cortesía)
     let createdPayment = null;
     if (plan !== 'Demo VIP' && clientRow.price_amount > 0) {
-      const commAmount = computeCommission({
+      const split = computePaymentSplit({
         region,
         plan,
         paymentType: 'new',
         advisor: advisorObj,
+        ally: allyObj,
         isReferralFirstMonth
       });
 
@@ -443,6 +535,7 @@ module.exports = async (req, res) => {
         client_id: clientId,
         client_name: name,
         advisor_id: advisorId,
+        ally_id: allyId,
         payment_type: 'new',
         plan,
         region,
@@ -453,8 +546,14 @@ module.exports = async (req, res) => {
         reference,
         status: isDirectApproved ? 'approved' : 'pending',
         is_referral_first_month: isReferralFirstMonth,
-        commission_amount: commAmount,
-        commission_status: commAmount > 0 ? 'pending_payout' : 'none',
+        rd_cost_amount: split.rdCost,
+        backend_amount: split.backendCost,
+        gateway_fee_amount: split.gatewayFee,
+        net_profit_amount: split.netProfit,
+        commission_amount: split.advisorComm,
+        commission_status: split.advisorComm > 0 ? 'pending_payout' : 'none',
+        ally_commission_amount: split.allyComm,
+        ally_commission_status: split.allyComm > 0 ? 'pending_payout' : 'none',
         approved_by: isDirectApproved ? currentUser.username : null,
         approved_at: isDirectApproved ? now.toISOString() : null,
         created_by: currentUser.username
@@ -509,17 +608,23 @@ module.exports = async (req, res) => {
     const planCfg = regCfg.plans[plan] || regCfg.plans['Pase Mensual Flex'];
 
     let advisorObj = null;
+    let allyObj = null;
     if (client.advisor_id) {
       const aRes = await sbRequest(`/rest/v1/team_members?id=eq.${encodeURIComponent(client.advisor_id)}&limit=1`);
       advisorObj = Array.isArray(aRes.data) ? aRes.data[0] : null;
     }
+    if (client.ally_id) {
+      const alRes = await sbRequest(`/rest/v1/team_members?id=eq.${encodeURIComponent(client.ally_id)}&limit=1`);
+      allyObj = Array.isArray(alRes.data) ? alRes.data[0] : null;
+    }
 
-    const commAmount = computeCommission({
+    const split = computePaymentSplit({
       region: client.region,
       plan,
       paymentType: 'renewal',
       advisor: advisorObj,
-      isReferralFirstMonth: false // En renovaciones SIEMPRE aplica comisión (ES 100%, CO/US 70%)
+      ally: allyObj,
+      isReferralFirstMonth: false // En renovaciones SIEMPRE aplica mantenimiento (50% ES, 40% CO/US)
     });
 
     const approveNow = isPrivileged && body.approve_now !== false;
@@ -529,6 +634,7 @@ module.exports = async (req, res) => {
       client_id: client.id,
       client_name: client.name,
       advisor_id: client.advisor_id,
+      ally_id: client.ally_id || null,
       payment_type: 'renewal',
       plan,
       region: client.region,
@@ -539,8 +645,14 @@ module.exports = async (req, res) => {
       reference,
       status: approveNow ? 'approved' : 'pending',
       is_referral_first_month: false,
-      commission_amount: commAmount,
-      commission_status: commAmount > 0 ? 'pending_payout' : 'none',
+      rd_cost_amount: split.rdCost,
+      backend_amount: split.backendCost,
+      gateway_fee_amount: split.gatewayFee,
+      net_profit_amount: split.netProfit,
+      commission_amount: split.advisorComm,
+      commission_status: split.advisorComm > 0 ? 'pending_payout' : 'none',
+      ally_commission_amount: split.allyComm,
+      ally_commission_status: split.allyComm > 0 ? 'pending_payout' : 'none',
       approved_by: approveNow ? currentUser.username : null,
       approved_at: approveNow ? now.toISOString() : null,
       created_by: currentUser.username
@@ -740,6 +852,7 @@ module.exports = async (req, res) => {
   if (action === 'pay_commissions') {
     const paymentIds = Array.isArray(body.payment_ids) ? body.payment_ids : [];
     const advisorName = String(body.advisor_name || 'Asesor Comercial').trim();
+    const payoutRole = body.payout_role === 'ally' ? 'ally' : 'advisor';
     const note = String(body.note || '').trim();
     if (paymentIds.length === 0) return sendJson(res, 400, { success: false, error: 'Selecciona al menos una comisión.' });
 
@@ -749,17 +862,29 @@ module.exports = async (req, res) => {
     for (const pid of paymentIds) {
       const pRes = await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(pid)}&limit=1`);
       const p = Array.isArray(pRes.data) ? pRes.data[0] : null;
-      if (p && p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0) {
-        const key = `${p.entity || 'levanna_sas'}|${p.currency || 'COP'}`;
-        totalsByPocket[key] = (totalsByPocket[key] || 0) + Number(p.commission_amount);
+      if (payoutRole === 'ally') {
+        if (p && p.ally_commission_status === 'pending_payout' && Number(p.ally_commission_amount) > 0) {
+          const key = `${p.entity || 'levanna_sas'}|${p.currency || 'COP'}`;
+          totalsByPocket[key] = (totalsByPocket[key] || 0) + Number(p.ally_commission_amount);
+        }
+        await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(pid)}`, 'PATCH', {
+          ally_commission_status: 'paid',
+          ally_commission_paid_at: now,
+          ally_commission_paid_by: currentUser.username,
+          ally_commission_payout_note: note
+        });
+      } else {
+        if (p && p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0) {
+          const key = `${p.entity || 'levanna_sas'}|${p.currency || 'COP'}`;
+          totalsByPocket[key] = (totalsByPocket[key] || 0) + Number(p.commission_amount);
+        }
+        await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(pid)}`, 'PATCH', {
+          commission_status: 'paid',
+          commission_paid_at: now,
+          commission_paid_by: currentUser.username,
+          commission_payout_note: note
+        });
       }
-
-      await sbRequest(`/rest/v1/crm_payments?id=eq.${encodeURIComponent(pid)}`, 'PATCH', {
-        commission_status: 'paid',
-        commission_paid_at: now,
-        commission_paid_by: currentUser.username,
-        commission_payout_note: note
-      });
     }
 
     // Descontar automáticamente del bolsillo correspondiente en crm_expenses
@@ -770,7 +895,7 @@ module.exports = async (req, res) => {
           entity,
           currency,
           category: 'Comisiones',
-          provider_name: `Comisiones · ${advisorName}`,
+          provider_name: `${payoutRole === 'ally' ? 'Aliado' : 'Comisiones'} · ${advisorName}`,
           amount: Number(totalAmt.toFixed(2)),
           description: note || `Liquidación automática de ${paymentIds.length} comisión(es)`,
           paid_by: currentUser.username,
@@ -927,10 +1052,11 @@ module.exports = async (req, res) => {
     const username = String(body.username || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
     const full_name = String(body.full_name || '').trim();
     const password = String(body.password || '').trim();
-    const role = isSuperAdmin && ['superadmin', 'finance_ops', 'advisor'].includes(body.role) ? body.role : 'advisor';
-    const tier = ['owner', 'finance', 'partner_es', 'sales_co_us'].includes(body.tier) ? body.tier : 'sales_co_us';
+    const tier = ['owner', 'finance', 'partner_es', 'sales_co_us', 'ally_one_shot', 'ally_creator'].includes(body.tier) ? body.tier : 'sales_co_us';
+    const isAllyTier = tier === 'ally_one_shot' || tier === 'ally_creator';
+    const role = isAllyTier ? 'ally' : (isSuperAdmin && ['superadmin', 'finance_ops', 'advisor', 'ally'].includes(body.role) ? body.role : 'advisor');
     const region = ['ALL', 'ES', 'CO', 'US'].includes(body.region) ? body.region : 'CO';
-    const renewal_rate = Number(body.renewal_rate != null ? body.renewal_rate : (tier === 'partner_es' ? 1.0 : 0.7));
+    const renewal_rate = Number(body.renewal_rate != null ? body.renewal_rate : 1.0);
     const advisor_code = String(body.advisor_code || `${region}-${username.toUpperCase()}`).trim();
 
     if (!username || !full_name || password.length < 4) {

@@ -18,6 +18,8 @@ let crmTeam = [];
 let rdBonusReserveEur = 0;
 let rdBonusReserveByCurrency = { COP: 0, EUR: 0, USD: 0 };
 let rdBonusDaysByCurrency = { COP: 0, EUR: 0, USD: 0 };
+let backendFundByCurrency = { COP: 0, EUR: 0, USD: 0 };
+let approvedReferralsCountByClient = {};
 let totalBonusDaysPending = 0;
 let dbReady = true;
 let currentFilter = 'all';
@@ -240,6 +242,8 @@ async function refreshBootstrapData(notify = false) {
     rdBonusReserveEur = Number(data.rdBonusReserveEur || 0);
     rdBonusReserveByCurrency = data.rdBonusReserveByCurrency || { COP: 0, EUR: 0, USD: 0 };
     rdBonusDaysByCurrency = data.rdBonusDaysByCurrency || { COP: 0, EUR: 0, USD: 0 };
+    backendFundByCurrency = data.backendFundByCurrency || { COP: 0, EUR: 0, USD: 0 };
+    approvedReferralsCountByClient = data.approvedReferralsCountByClient || {};
     totalBonusDaysPending = Number(data.totalBonusDaysPending || 0);
 
     if (currentUser?.role === 'advisor') {
@@ -295,7 +299,20 @@ function renderFinanceDashboard() {
     `;
   }
 
-  // 2. Totales por Empresa y Moneda (Cada bolsillo descuenta su propia Reserva RD)
+  // 1B. Banner Fondo Backend Intocable (Multi-Moneda)
+  const beBreakEl = document.getElementById('kpiBackendFundBreakdown');
+  const beCop = Math.max(0, Number(backendFundByCurrency.COP || 0));
+  const beEur = Math.max(0, Number(backendFundByCurrency.EUR || 0));
+  const beUsd = Math.max(0, Number(backendFundByCurrency.USD || 0));
+  if (beBreakEl) {
+    beBreakEl.innerHTML = `
+      <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35); color:#34D399; padding:4px 10px; border-radius:8px;">🇨🇴 COP: ${formatCurrency(beCop, 'COP')}</span>
+      <span style="background:rgba(0,240,255,0.12); border:1px solid rgba(0,240,255,0.35); color:#00F0FF; padding:4px 10px; border-radius:8px;">🇪🇺 EUR: ${formatCurrency(beEur, 'EUR')}</span>
+      <span style="background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); color:#38BDF8; padding:4px 10px; border-radius:8px;">🇺🇸 USD: ${formatCurrency(beUsd, 'USD')}</span>
+    `;
+  }
+
+  // 2. Totales por Empresa y Moneda (4 Bolsillos: Banco - Reserva RD - Fondo Backend - Comis. Pendientes = Utilidad Libre)
   let sasIn = 0, sasOut = 0, sasCommPend = 0;
   let eurIn = 0, eurOut = 0, eurCommPend = 0;
   let usdIn = 0, usdOut = 0, usdCommPend = 0;
@@ -303,10 +320,12 @@ function renderFinanceDashboard() {
   crmPayments.forEach(p => {
     if (p.status !== 'approved') return;
     const amt = Number(p.amount || 0);
-    const comm = p.commission_status === 'pending_payout' ? Number(p.commission_amount || 0) : 0;
-    if (p.currency === 'COP') { sasIn += amt; sasCommPend += comm; }
-    else if (p.currency === 'EUR') { eurIn += amt; eurCommPend += comm; }
-    else if (p.currency === 'USD') { usdIn += amt; usdCommPend += comm; }
+    const advComm = p.commission_status === 'pending_payout' ? Number(p.commission_amount || 0) : 0;
+    const allyComm = p.ally_commission_status === 'pending_payout' ? Number(p.ally_commission_amount || 0) : 0;
+    const totalPend = advComm + allyComm;
+    if (p.currency === 'COP') { sasIn += amt; sasCommPend += totalPend; }
+    else if (p.currency === 'EUR') { eurIn += amt; eurCommPend += totalPend; }
+    else if (p.currency === 'USD') { usdIn += amt; usdCommPend += totalPend; }
   });
 
   crmExpenses.forEach(e => {
@@ -320,19 +339,19 @@ function renderFinanceDashboard() {
 
   const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   const sasBank = sasIn - sasOut;
-  const sasFree = sasBank - rCop;
+  const sasFree = sasBank - rCop - beCop - sasCommPend;
   setTxt('kpiSasNet', formatCurrency(sasFree, 'COP'));
-  setTxt('kpiSasDetail', `Banco: ${formatCurrency(sasBank, 'COP')} • Reserva RD: -${formatCurrency(rCop, 'COP')} • Comis. Pend.: ${formatCurrency(sasCommPend, 'COP')}`);
+  setTxt('kpiSasDetail', `Banco: ${formatCurrency(sasBank, 'COP')} • RD: -${formatCurrency(rCop, 'COP')} • Backend: -${formatCurrency(beCop, 'COP')} • Comis.: -${formatCurrency(sasCommPend, 'COP')}`);
 
   const eurBank = eurIn - eurOut;
-  const eurFree = eurBank - rEur;
+  const eurFree = eurBank - rEur - beEur - eurCommPend;
   setTxt('kpiLlcEurNet', formatCurrency(eurFree, 'EUR'));
-  setTxt('kpiLlcEurDetail', `Banco: ${formatCurrency(eurBank, 'EUR')} • Reserva RD: -${formatCurrency(rEur, 'EUR')} • Comis. Pend.: ${formatCurrency(eurCommPend, 'EUR')}`);
+  setTxt('kpiLlcEurDetail', `Banco: ${formatCurrency(eurBank, 'EUR')} • RD: -${formatCurrency(rEur, 'EUR')} • Backend: -${formatCurrency(beEur, 'EUR')} • Comis.: -${formatCurrency(eurCommPend, 'EUR')}`);
 
   const usdBank = usdIn - usdOut;
-  const usdFree = usdBank - rUsd;
+  const usdFree = usdBank - rUsd - beUsd - usdCommPend;
   setTxt('kpiLlcUsdNet', formatCurrency(usdFree, 'USD'));
-  setTxt('kpiLlcUsdDetail', `Banco: ${formatCurrency(usdBank, 'USD')} • Reserva RD: -${formatCurrency(rUsd, 'USD')} • Comis. Pend.: ${formatCurrency(usdCommPend, 'USD')}`);
+  setTxt('kpiLlcUsdDetail', `Banco: ${formatCurrency(usdBank, 'USD')} • RD: -${formatCurrency(rUsd, 'USD')} • Backend: -${formatCurrency(beUsd, 'USD')} • Comis.: -${formatCurrency(usdCommPend, 'USD')}`);
 
   setTxt('kpiPendingApprovals', pendingPayments.length);
 
@@ -344,8 +363,9 @@ function renderFinanceDashboard() {
     } else {
       listEl.innerHTML = pendingPayments.map(p => {
         const advisor = crmTeam.find(t => t.id === p.advisor_id);
+        const ally = crmTeam.find(t => t.id === p.ally_id);
         const typeTag = p.payment_type === 'renewal' ? '🔄 Renovación' : '🆕 Venta Nueva';
-        const refTag = p.is_referral_first_month ? ' · <strong style="color:#FBBF24;">🎁 Referido (+30d al referente, 0 comisión Mes 1)</strong>' : '';
+        const refTag = p.is_referral_first_month ? ' · <strong style="color:#FBBF24;">🎁 Referido (+30d al referente)</strong>' : '';
         return `
           <div class="approval-card">
             <div>
@@ -357,7 +377,8 @@ function renderFinanceDashboard() {
               </div>
               <div style="font-size:0.78rem; color:var(--text-muted); margin-top:3px;">
                 Empresa: <strong>${p.entity === 'levanna_llc' ? 'Levanna LLC' : 'Levanna S.A.S.'}</strong>
-                ${advisor ? ` • Asesor: <strong>${escapeHtml(advisor.full_name)}</strong> (Comisión: ${formatCurrency(p.commission_amount, p.currency)})` : ''}
+                ${advisor ? ` • Comercial: <strong>${escapeHtml(advisor.full_name)}</strong> (${formatCurrency(p.commission_amount, p.currency)})` : ''}
+                ${ally ? ` • Aliado: <strong>${escapeHtml(ally.full_name)}</strong> (${formatCurrency(p.ally_commission_amount || 0, p.currency)})` : ''}
                 ${refTag}
               </div>
             </div>
@@ -381,9 +402,13 @@ function renderFinanceDashboard() {
       histEl.innerHTML = recent.map(p => {
         const dt = new Date(p.created_at).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
         const stBadge = p.status === 'approved' ? '<span class="badge badge-active">🟢 Aprobado</span>' : (p.status === 'rejected' ? '<span class="badge badge-danger">🔴 Rechazado</span>' : '<span class="badge badge-pending">🟡 Pendiente</span>');
-        const commTxt = Number(p.commission_amount) > 0
-          ? `${formatCurrency(p.commission_amount, p.currency)} <small style="color:${p.commission_status === 'paid' ? '#10B981' : '#FBBF24'};">(${p.commission_status === 'paid' ? 'Pagada' : 'Pend.'})</small>`
-          : '<span style="color:var(--text-muted);">$0</span>';
+        const advCommPart = Number(p.commission_amount) > 0
+          ? `${formatCurrency(p.commission_amount, p.currency)} <small style="color:${p.commission_status === 'paid' ? '#10B981' : '#FBBF24'};">(${p.commission_status === 'paid' ? 'Pag.' : 'Pend.'})</small>`
+          : '';
+        const allyCommPart = Number(p.ally_commission_amount || 0) > 0
+          ? `${formatCurrency(p.ally_commission_amount, p.currency)} <small style="color:${p.ally_commission_status === 'paid' ? '#A78BFA' : '#FBBF24'};">(Aliado ${p.ally_commission_status === 'paid' ? 'Pag.' : 'Pend.'})</small>`
+          : '';
+        const commTxt = [advCommPart, allyCommPart].filter(Boolean).join('<br>') || '<span style="color:var(--text-muted);">$0</span>';
         return `
           <tr>
             <td>${dt}</td>
@@ -433,32 +458,50 @@ function renderCommissionsDashboard() {
   const container = document.getElementById('advisorCommissionsSummary');
   if (!container) return;
 
-  const advisors = crmTeam.filter(t => t.role === 'advisor');
-  if (advisors.length === 0) {
-    container.innerHTML = `<p style="color:var(--text-muted);">No hay asesores registrados aún.</p>`;
+  const members = crmTeam.filter(t => t.role === 'advisor' || t.role === 'ally');
+  if (members.length === 0) {
+    container.innerHTML = `<p style="color:var(--text-muted);">No hay comerciales ni aliados registrados aún.</p>`;
     return;
   }
 
-  container.innerHTML = advisors.map(adv => {
-    const advPayments = crmPayments.filter(p => p.advisor_id === adv.id && p.status === 'approved');
-    const pendingList = advPayments.filter(p => p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0);
-    const paidList = advPayments.filter(p => p.commission_status === 'paid');
+  container.innerHTML = members.map(adv => {
+    const isAlly = adv.role === 'ally' || adv.tier === 'ally_one_shot' || adv.tier === 'ally_creator';
+    const advPayments = isAlly
+      ? crmPayments.filter(p => p.ally_id === adv.id && p.status === 'approved')
+      : crmPayments.filter(p => p.advisor_id === adv.id && p.status === 'approved');
+
+    const pendingList = advPayments.filter(p =>
+      isAlly
+        ? (p.ally_commission_status === 'pending_payout' && Number(p.ally_commission_amount) > 0)
+        : (p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0)
+    );
+    const paidList = advPayments.filter(p =>
+      isAlly ? p.ally_commission_status === 'paid' : p.commission_status === 'paid'
+    );
 
     // Agrupar por moneda
     const sumByCurr = (list) => {
       const map = {};
-      list.forEach(p => { map[p.currency] = (map[p.currency] || 0) + Number(p.commission_amount || 0); });
+      list.forEach(p => {
+        const val = isAlly ? Number(p.ally_commission_amount || 0) : Number(p.commission_amount || 0);
+        map[p.currency] = (map[p.currency] || 0) + val;
+      });
       const entries = Object.entries(map);
       return entries.length ? entries.map(([c, v]) => formatCurrency(v, c)).join(' + ') : '0';
     };
 
     const pendingIds = pendingList.map(p => p.id);
-    const tierBadge = adv.tier === 'partner_es' ? '🇪🇸 Socio ES (Renov. 100%)' : `🤝 Asesor ${adv.region} (Renov. ${Math.round(Number(adv.renewal_rate || 0.7) * 100)}%)`;
+    let tierBadge = `💼 Comercial ${adv.region} (40% Nueva/Mant.)`;
+    if (adv.tier === 'partner_es') tierBadge = '🇪🇸 Socio ES (50% Nueva/Mant.)';
+    else if (adv.tier === 'ally_one_shot') tierBadge = `🛠️ Aliado Activación Única (${adv.region === 'ES' ? '50%' : '40%'} • 1 pago)`;
+    else if (adv.tier === 'ally_creator') tierBadge = `🎥 Aliado Creador ${adv.region} (20% Recurrente)`;
+
+    const payoutRole = isAlly ? 'ally' : 'advisor';
 
     return `
-      <div class="approval-card" style="border-color:rgba(0,240,255,0.25);">
+      <div class="approval-card" style="border-color:${isAlly ? 'rgba(139,92,246,0.35)' : 'rgba(0,240,255,0.25)'};">
         <div>
-          <div style="font-size:0.95rem; font-weight:700; color:#FFF;">${escapeHtml(adv.full_name)} <code style="font-size:0.75rem; color:#00F0FF;">@${escapeHtml(adv.username)}</code></div>
+          <div style="font-size:0.95rem; font-weight:700; color:#FFF;">${escapeHtml(adv.full_name)} <code style="font-size:0.75rem; color:${isAlly ? '#C084FC' : '#00F0FF'};">@${escapeHtml(adv.username)}</code></div>
           <div style="font-size:0.78rem; color:var(--text-muted); margin-top:3px;">${tierBadge} • Código: <strong>${escapeHtml(adv.advisor_code || '-')}</strong></div>
           <div style="font-size:0.82rem; margin-top:6px;">
             <span style="color:#FBBF24; font-weight:700;">Pendiente por pagar: ${sumByCurr(pendingList)}</span>
@@ -468,7 +511,7 @@ function renderCommissionsDashboard() {
         </div>
         <div>
           ${pendingIds.length > 0
-            ? `<button class="btn btn-success btn-sm" onclick="payAdvisorCommissions('${adv.id}', '${escapeHtml(adv.full_name)}')">💳 Liquidar (${pendingIds.length})</button>`
+            ? `<button class="btn btn-success btn-sm" onclick="payAdvisorCommissions('${adv.id}', '${escapeHtml(adv.full_name)}', '${payoutRole}')">💳 Liquidar (${pendingIds.length})</button>`
             : `<span class="badge badge-active">Al día</span>`
           }
         </div>
@@ -515,19 +558,22 @@ async function promptReconcileBalance(entity, currency) {
   }
 }
 
-async function payAdvisorCommissions(advisorId, advisorName) {
+async function payAdvisorCommissions(memberId, memberName, payoutRole = 'advisor') {
+  const isAlly = payoutRole === 'ally';
   const pendingIds = crmPayments
-    .filter(p => p.advisor_id === advisorId && p.status === 'approved' && p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0)
+    .filter(p => p.status === 'approved' && (isAlly
+      ? (p.ally_id === memberId && p.ally_commission_status === 'pending_payout' && Number(p.ally_commission_amount) > 0)
+      : (p.advisor_id === memberId && p.commission_status === 'pending_payout' && Number(p.commission_amount) > 0)))
     .map(p => p.id);
 
   if (pendingIds.length === 0) return;
-  const note = prompt(`💳 Liquidar ${pendingIds.length} comisión(es) a ${advisorName}.\n(Se descontará automáticamente de la caja correspondiente).\n\nIngresa referencia de transferencia / nota:`, 'Transferencia bancaria corte');
+  const note = prompt(`💳 Liquidar ${pendingIds.length} comisión(es) a ${memberName}.\n(Se descontará automáticamente de la caja correspondiente).\n\nIngresa referencia de transferencia / nota:`, 'Transferencia bancaria corte');
   if (note === null) return;
 
   try {
-    const res = await apiCall({ action: 'pay_commissions', payment_ids: pendingIds, advisor_name: advisorName, note });
+    const res = await apiCall({ action: 'pay_commissions', payment_ids: pendingIds, advisor_name: memberName, payout_role: payoutRole, note });
     if (!res.success) throw new Error(res.error);
-    showToast(`✅ Comisiones liquidadas y descontadas de caja para ${advisorName}`);
+    showToast(`✅ Comisiones liquidadas y descontadas de caja para ${memberName}`);
     await refreshBootstrapData(false);
   } catch (err) {
     showToast('⚠️ ' + err.message);
@@ -541,6 +587,7 @@ async function createTeamMember() {
   const region = document.getElementById('memberRegion').value;
   const tier = document.getElementById('memberTier').value;
   const advisor_code = document.getElementById('memberCode').value.trim();
+  const isAllyTier = tier === 'ally_one_shot' || tier === 'ally_creator';
 
   try {
     const res = await apiCall({
@@ -548,14 +595,14 @@ async function createTeamMember() {
       full_name,
       username,
       password,
-      role: 'advisor',
+      role: isAllyTier ? 'ally' : 'advisor',
       tier,
       region,
-      renewal_rate: tier === 'partner_es' ? 1.0 : 0.7,
+      renewal_rate: 1.0,
       advisor_code: advisor_code || `${region}-${username.toUpperCase()}`
     });
     if (!res.success) throw new Error(res.error);
-    showToast(`✅ Asesor ${full_name} creado (@${username})`);
+    showToast(`✅ ${isAllyTier ? 'Aliado' : 'Comercial'} ${full_name} creado (@${username})`);
     document.getElementById('newMemberForm').reset();
     await refreshBootstrapData(false);
   } catch (err) {
@@ -595,10 +642,14 @@ function renderReferralsAndExpenses() {
         const optLocal = computeOptimalRdByCurrency(d, curr);
         const optEur = computeOptimalRdByCurrency(d, 'EUR');
         const eqTxt = curr !== 'EUR' ? ` (≈ ${formatCurrency(optEur, 'EUR')})` : '';
+        const refCount = Number(approvedReferralsCountByClient[c.id] || Math.floor(d / 30));
+        const allyCandidateBadge = refCount >= 6
+          ? `<span style="background:rgba(139,92,246,0.2); border:1px solid rgba(139,92,246,0.5); color:#C084FC; font-size:0.7rem; padding:2px 7px; border-radius:99px; margin-left:6px; font-weight:700;">⭐ Candidato a Aliado (${refCount} ref.)</span>`
+          : '';
         return `
           <div class="approval-card">
             <div>
-              <div style="font-weight:700; color:#FFF;">${escapeHtml(c.name)} <code style="color:#00F0FF;">${escapeHtml(c.rd_username_suggested || '')}</code></div>
+              <div style="font-weight:700; color:#FFF;">${escapeHtml(c.name)} <code style="color:#00F0FF;">${escapeHtml(c.rd_username_suggested || '')}</code>${allyCandidateBadge}</div>
               <div style="font-size:0.8rem; color:#CBD5E1; margin-top:3px;">
                 Acumulado: <strong style="color:#FBBF24;">+${d} días</strong> • Reserva óptima: <strong>${formatCurrency(optLocal, curr)}</strong>${eqTxt}
               </div>
@@ -781,8 +832,15 @@ function populateAdvisorAndReferrerSelects() {
   const advSelect = document.getElementById('clientAdvisorId');
   if (advSelect) {
     const advisors = crmTeam.filter(t => t.role === 'advisor');
-    advSelect.innerHTML = `<option value="">-- Sin asesor (Directo) --</option>` +
+    advSelect.innerHTML = `<option value="">-- Sin comercial (Directo Levanna) --</option>` +
       advisors.map(a => `<option value="${a.id}">${escapeHtml(a.full_name)} (${a.region})</option>`).join('');
+  }
+
+  const allySelect = document.getElementById('clientAllyId');
+  if (allySelect) {
+    const allies = crmTeam.filter(t => t.role === 'ally' || t.tier === 'ally_one_shot' || t.tier === 'ally_creator');
+    allySelect.innerHTML = `<option value="">-- Seleccionar aliado --</option>` +
+      allies.map(a => `<option value="${a.id}">${escapeHtml(a.full_name)} (${a.tier === 'ally_creator' ? 'Creador 20%' : 'Activación Única'})</option>`).join('');
   }
 
   const refSelect = document.getElementById('clientReferredBy');
@@ -796,8 +854,11 @@ function populateAdvisorAndReferrerSelects() {
 function onSourceTypeChange() {
   const src = document.getElementById('clientSourceType')?.value;
   const colAdv = document.getElementById('colAdvisorSelect');
+  const colAlly = document.getElementById('colAllySelect');
   const colRef = document.getElementById('colReferrerSelect');
-  if (colAdv) colAdv.style.display = src === 'advisor' ? 'block' : 'none';
+  const isAlly = src === 'ally_one_shot' || src === 'ally_creator';
+  if (colAdv) colAdv.style.display = (src === 'advisor' || isAlly || src === 'referral') ? 'block' : 'none';
+  if (colAlly) colAlly.style.display = isAlly ? 'block' : 'none';
   if (colRef) colRef.style.display = src === 'referral' ? 'block' : 'none';
 }
 
@@ -917,7 +978,9 @@ async function saveNewClient(andProvision = false) {
   const plan = document.getElementById('clientPlan').value;
   const audio_region = document.getElementById('clientAudioRegion')?.value === 'es' ? 'es' : 'latam';
   const source_type = document.getElementById('clientSourceType').value;
-  const advisor_id = source_type === 'advisor' ? (document.getElementById('clientAdvisorId')?.value || null) : null;
+  const isAllySource = source_type === 'ally_one_shot' || source_type === 'ally_creator';
+  const advisor_id = (source_type === 'advisor' || isAllySource || source_type === 'referral') ? (document.getElementById('clientAdvisorId')?.value || null) : null;
+  const ally_id = isAllySource ? (document.getElementById('clientAllyId')?.value || null) : null;
   const referred_by_client_id = source_type === 'referral' ? (document.getElementById('clientReferredBy')?.value || null) : null;
   const gateway = document.getElementById('clientGateway').value;
   const reference = document.getElementById('clientReference').value.trim();
@@ -936,7 +999,7 @@ async function saveNewClient(andProvision = false) {
     showToast('⏳ Guardando cliente en Supabase...');
     const res = await apiCall({
       action: 'create_client',
-      name, phone, region, plan, audio_region, source_type, advisor_id, referred_by_client_id,
+      name, phone, region, plan, audio_region, source_type, advisor_id, ally_id, referred_by_client_id,
       gateway, reference, status, stremio_user, stremio_pass, rd_email, rd_token
     });
     if (!res.success) throw new Error(res.error || 'Error al guardar cliente');

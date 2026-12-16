@@ -183,6 +183,24 @@
           </div>
         </div>
 
+        <!-- Banner Fondo Backend Intocable (n8n, Supabase, Vercel, Contador) -->
+        <div class="glass-panel"
+          style="padding:12px 16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; border-color:rgba(0,240,255,0.28); background:rgba(0,240,255,0.04);">
+          <div>
+            <div style="font-size:0.75rem; font-weight:800; color:#00F0FF; letter-spacing:0.05em; text-transform:uppercase;">
+              🔒 Fondo Backend Intocable (n8n · Supabase · Vercel · CRM) — NO ES UTILIDAD
+            </div>
+            <div style="font-size:0.78rem; color:#CBD5E1; margin-top:2px;">
+              Se acumula automáticamente en cada pago aprobado y se descuenta al registrar egresos de categoría <strong>Backend/Infra</strong>.
+            </div>
+          </div>
+          <div id="kpiBackendFundBreakdown" style="display:flex; gap:8px; flex-wrap:wrap; font-size:0.8rem; font-weight:700;">
+            <span style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.35); color:#34D399; padding:4px 10px; border-radius:8px;">🇨🇴 COP: $0</span>
+            <span style="background:rgba(0,240,255,0.12); border:1px solid rgba(0,240,255,0.35); color:#00F0FF; padding:4px 10px; border-radius:8px;">🇪🇺 EUR: 0,00 €</span>
+            <span style="background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); color:#38BDF8; padding:4px 10px; border-radius:8px;">🇺🇸 USD: $0.00</span>
+          </div>
+        </div>
+
         <!-- Accesos Directos de Cruce Bancario para Natalia (Sin API Keys) -->
         <div class="glass-panel"
           style="padding:12px 16px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
@@ -391,19 +409,27 @@
                 </div>
               </div>
 
-              <!-- Atribución: Origen, Asesor o Referido -->
+              <!-- Atribución: Origen, Asesor, Aliado o Referido -->
               <div class="form-row">
                 <div class="form-col">
                   <label for="clientSourceType">📌 Origen del Cliente:</label>
                   <select id="clientSourceType" class="form-input form-select" onchange="onSourceTypeChange()">
-                    <option value="advisor" selected>🤝 Asesor / Fuerza de Ventas</option>
+                    <option value="advisor" selected>💼 Asesor / Fuerza de Ventas</option>
+                    <option value="ally_one_shot">🛠️ Aliado Activación Única (1 pago)</option>
+                    <option value="ally_creator">🎥 Aliado Creador / Influencer (20% Rec.)</option>
                     <option value="referral">🎁 Referido por Cliente (+30d gratis)</option>
                     <option value="organic">🌐 Orgánico Web / WhatsApp</option>
                     <option value="flyer">📄 Folleto Impreso A6</option>
                   </select>
                 </div>
+                <div class="form-col" id="colAllySelect" style="display:none;">
+                  <label for="clientAllyId">🤝 Aliado Estratégico:</label>
+                  <select id="clientAllyId" class="form-input form-select">
+                    <!-- Poblado por JS -->
+                  </select>
+                </div>
                 <div class="form-col" id="colAdvisorSelect">
-                  <label for="clientAdvisorId">👤 Asesor Asignado:</label>
+                  <label for="clientAdvisorId">👤 Comercial (Venta / Mant.):</label>
                   <select id="clientAdvisorId" class="form-input form-select">
                     <!-- Poblado por JS -->
                   </select>
@@ -770,7 +796,7 @@
             <div class="card-header">
               <div class="card-header-title">
                 <span class="card-tag green">LIQUIDACIÓN DE COMISIONES</span>
-                <h2>💸 Saldo por Asesor (Pendiente vs. Pagado)</h2>
+                <h2>💸 Saldo por Comercial & Aliado (Pendiente vs. Pagado)</h2>
               </div>
             </div>
             <div id="advisorCommissionsSummary"></div>
@@ -779,8 +805,8 @@
           <article class="op-card glass-panel">
             <div class="card-header">
               <div class="card-header-title">
-                <span class="card-tag cyan">ESCALA TU FUERZA DE VENTAS</span>
-                <h2>➕ Agregar Nuevo Asesor Comercial</h2>
+                <span class="card-tag cyan">ESCALA TU FUERZA DE VENTAS & ALIADOS</span>
+                <h2>➕ Agregar Comercial o Aliado Estratégico</h2>
               </div>
             </div>
             <form id="newMemberForm" onsubmit="event.preventDefault(); createTeamMember();" class="client-form">
@@ -813,8 +839,10 @@
                 <div class="form-col">
                   <label for="memberTier">Esquema de Comisión:</label>
                   <select id="memberTier" class="form-input form-select">
-                    <option value="sales_co_us" selected>Fuerza de Ventas Estándar (Renovación 70%)</option>
-                    <option value="partner_es">Socio Comercial España (Renovación 100%)</option>
+                    <option value="sales_co_us" selected>💼 Comercial CO/US (40% Nueva y Mant.)</option>
+                    <option value="partner_es">🇪🇸 Socio Comercial España (50% Nueva y Mant.)</option>
+                    <option value="ally_one_shot">🛠️ Aliado Activación Única (50% ES / 40% CO-US • 1 pago)</option>
+                    <option value="ally_creator">🎥 Aliado Creador / Influencer (20% Recurrente)</option>
                   </select>
                 </div>
                 <div class="form-col">
@@ -1440,7 +1468,7 @@
   <div id="toastNotification" class="toast-notification"></div>
 
   <!-- Scripts -->
-  <script src="js/admin.js?v=5.3"></script>
+  <script src="js/admin.js?v=5.4"></script>
 </body>
 
 </html>

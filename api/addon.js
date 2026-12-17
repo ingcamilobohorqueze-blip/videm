@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "2.0.3",
+  version: "2.0.4",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1161,7 +1161,21 @@ module.exports = async (req, res) => {
     const deviceProfile = isSmartTvNative ? 'smarttv' : (isPowerfulDevice ? 'powerful' : 'balanced');
 
     try {
-      const rawStreams = await fetchMultiEngineStreams(type, id, clientToken, region, isDemo);
+      const rawStreamsAll = await fetchMultiEngineStreams(type, id, clientToken, region, isDemo);
+
+      // Lista negra de copias defectuosas verificadas por QA VIDEM (audio desfasado de origen o archivo corrupto)
+      const BLOCKED_STREAM_HASHES = new Set([
+        '7cfe9961af910a4da19b97c2636d4a20e138c8c3' // tt0098635 When Harry Met Sally BEN.THE.MEN (audio Latino DTS desfasado)
+      ]);
+      const rawStreams = rawStreamsAll.filter(s => {
+        const h = String(s.infoHash || '').toLowerCase();
+        const u = String(s.url || '').toLowerCase();
+        if (h && BLOCKED_STREAM_HASHES.has(h)) return false;
+        for (const bh of BLOCKED_STREAM_HASHES) {
+          if (u.includes(bh)) return false;
+        }
+        return true;
+      });
 
       function detectLanguageAndBadge(stream) {
         const displayTitle = stream.title || stream.description || '';

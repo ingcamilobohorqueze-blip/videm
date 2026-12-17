@@ -2218,7 +2218,13 @@ async function loadVaultTickets() {
             <a href="${sourceHref}" target="_blank" class="btn btn-secondary btn-sm">
               <span>${sourceBtnLabel}</span>
             </a>
-            <button type="button" class="btn btn-outline btn-sm" style="color:#94A3B8;" onclick="dismissVaultTicket('${escapeHtml(t.id)}')">
+            <button type="button" class="btn btn-outline btn-sm" style="color:#10B981; border-color:rgba(16,185,129,0.4);" title="Cerrar y avisar por WhatsApp que ya está listo" onclick="resolveVaultTicket('${escapeHtml(t.id)}', 'resolved')">
+              <span>✅ Listo</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#38BDF8; border-color:rgba(56,189,248,0.4);" title="Cerrar y avisar por WhatsApp que solo está en Original + Subtítulos" onclick="resolveVaultTicket('${escapeHtml(t.id)}', 'subtitled_only')">
+              <span>💬 Solo Sub</span>
+            </button>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#94A3B8;" title="Descartar sin enviar WhatsApp" onclick="dismissVaultTicket('${escapeHtml(t.id)}')">
               <span>✕</span>
             </button>
           </div>
@@ -2226,6 +2232,32 @@ async function loadVaultTickets() {
       `;
     }).join('');
   } catch (e) { }
+}
+
+async function resolveVaultTicket(id, mode = 'resolved') {
+  const label = mode === 'subtitled_only'
+    ? '¿Cerrar este ticket y enviar WhatsApp avisando que la mejor alternativa disponible es Audio Original + Subtítulos?'
+    : '¿Cerrar este ticket y avisar al cliente por WhatsApp que su solicitud ya está lista?';
+  if (!confirm(label)) return;
+  try {
+    const res = await fetch(`${getApiBase()}/api/vault-magnets?kind=tickets`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { 'Authorization': 'Bearer ' + authToken } : {})
+      },
+      body: JSON.stringify({ id, mode })
+    });
+    const data = await res.json();
+    if (data.success) {
+      showToast(data.waNotified
+        ? (mode === 'subtitled_only' ? '💬 Ticket cerrado y disclaimer enviado por WhatsApp' : '✅ Ticket cerrado y aviso enviado por WhatsApp')
+        : '✅ Ticket cerrado (cliente sin WhatsApp válido)');
+      loadVaultTickets();
+    }
+  } catch (e) {
+    showToast('❌ Error cerrando ticket', 'error');
+  }
 }
 
 async function dismissVaultTicket(id) {

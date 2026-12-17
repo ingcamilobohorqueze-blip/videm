@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "2.0.4",
+  version: "2.1.0",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -407,7 +407,7 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
   // 7. Torrentio Global en paralelo (0ms de espera extra; garantiza siempre copias 4K/1080p Real-Debrid sin riesgo de timeout)
   const urlTorrentioGlobal = `https://torrentio.strem.fun/qualityfilter=cam,scr%7Cdebridoptions=nodownloadlinks%7Crealdebrid=${token}/stream/${type}/${id}`;
 
-  // 8. Metadatos oficiales de película en paralelo (para filtrar infiltrados de remakes/otros años, ej. Batman 1989 en The Batman 2022)
+  // 8. Metadatos oficiales de película en paralelo (año + ventana inteligente de estrenos en cines vs Digital TMDB)
   const queryMovieMetaCached = async () => {
     if (type !== 'movie') return null;
     const cleanMovieId = id.replace(/\.json$/i, '');
@@ -418,10 +418,50 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
     const meta = data?.meta;
     if (meta) {
       const yearMatch = String(meta.year || meta.releaseInfo || '').match(/(19\d{2}|20[0-3]\d)/);
+      const yearNum = yearMatch ? parseInt(yearMatch[1], 10) : null;
       const parsed = {
         name: String(meta.name || ''),
-        year: yearMatch ? parseInt(yearMatch[1], 10) : null
+        year: yearNum,
+        isTheatricalLocked: false,
+        theatricalDate: null,
+        digitalDate: null
       };
+
+      // Ventana Inteligente de Estrenos (TMDB Release Gate):
+      // Solo consultamos TMDB release_dates para películas del año actual o anterior (0ms de costo en catálogo clásico).
+      // Si la película estrenó en Cines (tipo 2/3) hace < 45 días y TMDB NO reporta estreno Digital/Físico (tipo 4/5) aún,
+      // se bloquean copias públicas (casi siempre CAM/SemiClean/MD/fakes) y se muestra la tarjeta "⏳ EN CINES (AVISARME)".
+      // Las copias subidas manualmente en Bóveda 4K siempre tienen pase VIP.
+      const currentYear = new Date().getFullYear();
+      if (!yearNum || yearNum >= currentYear - 1) {
+        try {
+          const findRes = await fetchRawJson(`https://api.themoviedb.org/3/find/${encodeURIComponent(cleanMovieId)}?external_source=imdb_id&api_key=${TMDB_API_KEY}`, 2000);
+          const tmdbMovie = findRes?.movie_results?.[0];
+          if (tmdbMovie?.id) {
+            const rdRes = await fetchRawJson(`https://api.themoviedb.org/3/movie/${tmdbMovie.id}/release_dates?api_key=${TMDB_API_KEY}`, 2000);
+            const allDates = [];
+            for (const c of (rdRes?.results || [])) {
+              for (const r of (c.release_dates || [])) {
+                if (r.release_date) allDates.push({ type: r.type, date: String(r.release_date).slice(0, 10) });
+              }
+            }
+            const theatrical = allDates.filter(d => d.type === 2 || d.type === 3).map(d => d.date).sort()[0] || null;
+            const digital = allDates.filter(d => d.type === 4 || d.type === 5).map(d => d.date).sort()[0] || null;
+            parsed.theatricalDate = theatrical;
+            parsed.digitalDate = digital;
+
+            const nowMs = Date.now();
+            const digitalReleased = digital && new Date(digital + 'T00:00:00Z').getTime() <= nowMs;
+            if (!digitalReleased && theatrical) {
+              const daysSinceTheatrical = (nowMs - new Date(theatrical + 'T00:00:00Z').getTime()) / (24 * 60 * 60 * 1000);
+              if (daysSinceTheatrical < 45) {
+                parsed.isTheatricalLocked = true;
+              }
+            }
+          }
+        } catch (e) { /* fail-open si TMDB no responde */ }
+      }
+
       movieMetaCache.set(cleanMovieId, { ts: Date.now(), data: parsed });
       if (movieMetaCache.size > 500) {
         const firstKey = movieMetaCache.keys().next().value;
@@ -552,13 +592,42 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
     if (/okcdn\.ru\/.*\/srcIp\/|cdn\.rumble\.cloud|1a-1791\.com|playnixes|vibuxer|cGxheW5peGVz|dmlidXhlcg|aHR0cHM6Ly9wbGF5bml4ZXM|aHR0cHM6Ly92aWJ1eGVy/i.test(s.url)) continue;
 
     const fullText = `${s.name || ''} ${s.title || ''} ${s.description || ''} ${s.behaviorHints?.filename || ''}`;
+    const isFromSharedVault = String(s?.behaviorHints?.bingeGroup || '').startsWith('videm-vault|');
+
+    // VENTANA INTELIGENTE DE ESTRENOS EN CINE (45 DÍAS):
+    // Si la película estrenó en cines hace < 45 días y aún no tiene estreno Digital oficial en TMDB,
+    // bloqueamos fuentes públicas (evita CAMs, SemiClean, 1xbet y fakes de día 0) y dejamos solo Bóveda 4K aprobada manualmente.
+    if (type === 'movie' && movieMeta?.isTheatricalLocked && !isFromSharedVault) {
+      continue;
+    }
+
+    // ESCUDO ANTI-CAM, ANTI-FAKE Y ANTI-BANNERS CHINOS (v2.1):
+    if (!isFromSharedVault) {
+      // 1. CAMs disfrazados de 1080p: SemiClean, MD (Mic Dubbed), DCPRip, HDTS, Telesync, 1xbet, Screener
+      if (/\b(hdcam|camrip|hdts|tsrip|telesync|telecine|dcp[\s._-]*rip|semiclean|clean[\s._-]*cam|workprint|r5|dvdscr|screener|1xbet|betwinner|melbet|linebet)\b|\bmd[\s._-]*(ddp|ac3|aac|dts|audio|ita|eng)|\b(ita|eng)[\s._-]*md\b/i.test(fullText)) {
+        continue;
+      }
+      // 2. Fakes de día 0 (readme/readme.mkv, sample.mkv, intro.mkv) o películas HD falsas < 500 MB
+      if (/(?:^|\/|\\|\s)(readme|sample|trailer|intro)\.(mkv|mp4|avi)\b/i.test(fullText)) {
+        continue;
+      }
+      if (type === 'movie') {
+        const mbMatch = fullText.match(/💾\s*([\d.]+)\s*MB\b/i);
+        if (mbMatch && parseFloat(mbMatch[1]) < 500) continue;
+      }
+      // 3. Banners chinos/coreanos/ucranianos quemados en la imagen (CHS&SPA, xingfan.tv, caracteres CJK en archivo, HC, Ukr Dub)
+      const firstLinesText = `${(s.title || s.description || '').split('\n').slice(0, 2).join(' ')} ${s.behaviorHints?.filename || ''}`;
+      if (/[\u4e00-\u9fff]|chs&spa|\bchs\b|\bcht\b|xingfan|dygangs|1lou|qqhdtv|korsub|(?:\bhc\b|hardsub|burned[\s._-]*sub)|\[\s*ukr\s*dub\s*\]|\bukr[\s._-]*dub\b/i.test(firstLinesText)) {
+        continue;
+      }
+    }
+
     // Si estamos consultando una película, descartar packs de series infiltrados por palabra clave (ej. "DRAGON BALL Z: Complete 1989-2019 Series" en "Red Dragon")
     if (type === 'movie' && /complete\s+\d{4}-\d{4}\s+series|dragon\s*ball\s*z|\bs\d{2}e\d{2}\b/i.test(fullText)) {
       continue;
     }
     // Si estamos consultando una película con año oficial conocido, descartar remakes/versiones de otro año (ej. Batman 1989 en 2022)
     // Excluir nuestra Bóveda Compartida VIDEM (ya validada por IMDb ID exacto) y dar tolerancia de ±2 años (ej. Cinema Paradiso 1988 vs estreno US 1990 en Cinemeta)
-    const isFromSharedVault = String(s?.behaviorHints?.bingeGroup || '').startsWith('videm-vault|');
     if (type === 'movie' && movieMeta?.year && !isFromSharedVault) {
       const releaseHeader = `${(s.title || s.description || '').split('\n')[0] || ''} ${s.behaviorHints?.filename || ''}`;
       const yearMatches = releaseHeader.match(/\b(19\d{2}|20[0-3]\d)\b/g);
@@ -1186,9 +1255,13 @@ module.exports = async (req, res) => {
         const filenameLower = `${filenameRaw} ${(displayTitle.split('\n')[0] || '')}`.toLowerCase();
 
         // 0. Detectar idiomas extranjeros específicos, grupos rusos/asiáticos, hardsubs y enlaces web HLS dudosos
+        // Si un WEB-DL global (Netflix/Prime/Disney+) trae 5+ banderas de idioma juntas, son subtítulos multi-idioma (NO audio extranjero exclusivo)
+        const flagCount = (displayTitle.match(/[\u{1F1E6}-\u{1F1FF}]{2}/gu) || []).length;
+        const isGlobalMultiSubWeb = flagCount >= 5;
+
         const hasCyrillicOrRusStudio = /[а-яА-ЯёЁ]|rutracker|rutor|softbox|dublik|gears\s*media|ideafilm|newstudio|baibako|lostfilm|hdrezka|coldfilm/i.test(text);
-        const hasRussian = hasCyrillicOrRusStudio || /\brus\b/i.test(text) || displayTitle.includes('🇷🇺');
-        const hasChineseHardsub = /中字|dygangs|1lou|qqhdtv|国英韩/i.test(text);
+        const hasRussian = hasCyrillicOrRusStudio || /\brus\b/i.test(text) || (!isGlobalMultiSubWeb && displayTitle.includes('🇷🇺'));
+        const hasChineseHardsub = /[\u4e00-\u9fff]|中字|chs&spa|xingfan|dygangs|1lou|qqhdtv|国英韩/i.test(text);
         const hasHardsubs = hasChineseHardsub || /(?:\bhc\b|hardsub|korsub|engsub|burned[\s._-]*sub)/i.test(lower);
 
         const isFromLatamWeb = (stream.name || '') === 'Addon Latam';
@@ -1197,13 +1270,13 @@ module.exports = async (req, res) => {
         const isLatamWebCastellanoUrl = isFromLatamWeb && /[-_.]cast[-_.]/i.test(streamUrl);
 
         // 1. Detección previa de idiomas extranjeros para evitar falsos positivos
-        const hasFrench = /french|français|\bfr\b|\bvfi\b|\bvfq\b|\bvff\b|torrent9|vostfr|truefrench/i.test(lower) || displayTitle.includes('🇫🇷');
-        const hasPolish = /polish|lektor|polski|\bpl\b|besttorrents|\bcz\b|sktorrent|-colo\b/i.test(lower) || displayTitle.includes('🇵🇱');
-        const hasItalian = /italian|\bita\b|mircrew|corsarone|avvocata|\bdlmux\b|licdom/i.test(lower) || displayTitle.includes('🇮🇹');
-        const hasPortuguese = /portugu|dublado|dual[\s.-]*pt|\bpt-br\b|\bpor\b|o\.grande\.mestre|bludv|comandotorrents|guyzo|ricksz/i.test(lower) || displayTitle.includes('🇧🇷') || displayTitle.includes('🇵🇹');
-        const hasTurkish = /\bturkish\b|\btur\b/i.test(lower) || displayTitle.includes('🇹🇷');
-        const hasHindi = /hindi|tamil|telugu/i.test(lower) || displayTitle.includes('🇮🇳');
-        const hasGerman = /german|deutsch|\bger\b/i.test(lower) || displayTitle.includes('🇩🇪');
+        const hasFrench = /french|français|\bfr\b|\bvfi\b|\bvfq\b|\bvff\b|torrent9|vostfr|truefrench/i.test(lower) || (!isGlobalMultiSubWeb && displayTitle.includes('🇫🇷'));
+        const hasPolish = /polish|lektor|polski|\bpl\b|besttorrents|\bcz\b|sktorrent|-colo\b/i.test(lower) || (!isGlobalMultiSubWeb && displayTitle.includes('🇵🇱'));
+        const hasItalian = /italian|\bita\b|mircrew|corsarone|avvocata|\bdlmux\b|licdom/i.test(lower) || (!isGlobalMultiSubWeb && displayTitle.includes('🇮🇹'));
+        const hasPortuguese = /portugu|dublado|dual[\s.-]*pt|\bpt-br\b|\bpor\b|o\.grande\.mestre|bludv|comandotorrents|guyzo|ricksz/i.test(lower) || (!isGlobalMultiSubWeb && (displayTitle.includes('🇧🇷') || displayTitle.includes('🇵🇹')));
+        const hasTurkish = /\bturkish\b|\btur\b/i.test(lower) || (!isGlobalMultiSubWeb && displayTitle.includes('🇹🇷'));
+        const hasHindi = /hindi|tamil|telugu/i.test(lower) || (!isGlobalMultiSubWeb && displayTitle.includes('🇮🇳'));
+        const hasGerman = /german|deutsch|\bger\b/i.test(lower) || (!isGlobalMultiSubWeb && displayTitle.includes('🇩🇪'));
 
         // 2. Detección estricta de Audio Español Latino vs Falsos Latinos (Solo subtítulos o Multi-Audio extranjero)
         const isLatamWebSubtitled = isFromLatamWeb && /\bsubtitulado\b/i.test(displayTitle);

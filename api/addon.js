@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "2.0.2",
+  version: "2.0.3",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1637,7 +1637,7 @@ module.exports = async (req, res) => {
         const baseEmptyImdb = cleanEmptyId.split(':')[0];
         const emptyTitle = movieMetaCache.get(baseEmptyImdb)?.data?.name || cleanEmptyId;
         const radarUrl = isDemo
-          ? 'https://videm.tv/assets/logo-reveal-laser-16x9-1080p.webm'
+          ? 'https://videm.tv/assets/concierge-confirmacion-1080p.mp4'
           : `https://videm.tv/api/notify-audio-request?id=${encodeURIComponent(cleanEmptyId)}&type=${encodeURIComponent(type)}&token=${encodeURIComponent(clientToken)}&title=${encodeURIComponent(emptyTitle)}&reason=watching_release`;
         sendJson(200, {
           streams: [

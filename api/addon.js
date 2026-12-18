@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "2.1.0",
+  version: "2.1.1",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -1668,11 +1668,12 @@ module.exports = async (req, res) => {
               ...pickDiverseResolutions(originalList, 2)
             ].slice(0, 5);
           } else if (peerflixDebrid.length > 0) {
-            // Limitar Peerflix a 1 opción y garantizar SIEMPRE respaldo Latino Web VIVO (sin 403) + Original Real-Debrid
+            // Limitar Peerflix a 1 opción y garantizar SIEMPRE respaldo Latino Web VIVO (sin 403) + Original Real-Debrid + Bóveda/Castellano si no hay Original
             curated = [
               ...peerflixDebrid.slice(0, 1),
               ...webLatino.slice(0, 1),
-              ...pickDiverseResolutions(originalList, 3)
+              ...pickDiverseResolutions(originalList, 3),
+              ...(originalList.length === 0 ? spainList.slice(0, 1) : [])
             ];
           } else {
             // Solo hay Audio Latino en servidores web gratuitos (pueden cortarse a mitad de capítulo):
@@ -1705,6 +1706,10 @@ module.exports = async (req, res) => {
         const deadPfUrls = new Set(peerflixCandidates.filter((_, idx) => !pfResults[idx]).map(s => s.url));
         if (deadPfUrls.size > 0) {
           curated = curated.filter(s => !deadPfUrls.has(s.url));
+          // Red de seguridad: si el descarte de Peerflix dejó curated vacío pero existen copias válidas (ej. Bóveda 4K / Castellano / Original), rescatarlas
+          if (curated.length === 0) {
+            curated = scoredStreams.filter(s => !deadPfUrls.has(s.url)).slice(0, 3);
+          }
         }
       }
 

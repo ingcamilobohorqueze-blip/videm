@@ -183,7 +183,7 @@ module.exports = async (req, res) => {
   if (reqUrl.includes('epg=xml') || reqUrl.includes('epg=1')) {
     const sendXml = (status, xml) => {
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=7200, stale-while-revalidate=86400');
       if (res.status && res.send) return res.status(status).send(xml);
       res.writeHead(status, { 'Content-Type': 'application/xml; charset=utf-8' });
       res.end(xml);
@@ -202,7 +202,7 @@ module.exports = async (req, res) => {
 
   const sendM3U = (status, text) => {
     res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.setHeader('Cache-Control', 'public, max-age=1800, s-maxage=1800, stale-while-revalidate=7200');
     if (res.status && res.send) return res.status(status).send(text);
     res.writeHead(status, { 'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8' });
     res.end(text);

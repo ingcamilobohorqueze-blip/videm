@@ -701,17 +701,27 @@ module.exports = async (req, res) => {
     return;
   }
 
+  const rawUrl = req.url || '';
+  let urlPath = req.query?.path || rawUrl.replace(/^\/api\/addon\/?/, '');
+  urlPath = urlPath.split('?')[0];
+
   const sendJson = (status, payload) => {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    let cacheControl = 'no-cache, no-store, must-revalidate';
+    if (status === 200) {
+      if (urlPath.endsWith('manifest.json')) {
+        cacheControl = 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600';
+      } else if (urlPath.includes('catalog/')) {
+        cacheControl = 'public, max-age=120, s-maxage=300, stale-while-revalidate=1800';
+      } else if (urlPath.includes('subtitles/')) {
+        cacheControl = 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600';
+      }
+    }
+    res.setHeader('Cache-Control', cacheControl);
     if (res.status && res.json) return res.status(status).json(payload);
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(payload));
   };
-
-  const rawUrl = req.url || '';
-  let urlPath = req.query?.path || rawUrl.replace(/^\/api\/addon\/?/, '');
-  urlPath = urlPath.split('?')[0];
 
   // Ruta delegada para alertas WhatsApp desde tarjeta Smart TV (mantiene <=12 Serverless Functions en Vercel Hobby)
   if (urlPath === 'notify-audio-request' || rawUrl.startsWith('/api/notify-audio-request')) {
@@ -741,7 +751,7 @@ module.exports = async (req, res) => {
       res.writeHead(200, {
         'Content-Type': 'text/plain; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
-        'Cache-Control': 'public, max-age=3600'
+        'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800'
       });
       res.end(srtRow.srt_content);
     } catch (e) {

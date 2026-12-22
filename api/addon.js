@@ -90,7 +90,7 @@ const VIDEM_CATALOGS = [
 
 const MANIFEST = {
   id: "tv.videm.cinema",
-  version: "2.1.1",
+  version: "2.1.2",
   name: "VIDEM 4K Cinema",
   description: "Infraestructura privada VIDEM en ultra alta definición 4K Remux Dolby Atmos (11 Plataformas con Scroll Infinito, Audio Latino, Búsqueda por Actor/Director & Subtítulos Sincronizados)",
   resources: [
@@ -454,7 +454,7 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
             const digitalReleased = digital && new Date(digital + 'T00:00:00Z').getTime() <= nowMs;
             if (!digitalReleased && theatrical) {
               const daysSinceTheatrical = (nowMs - new Date(theatrical + 'T00:00:00Z').getTime()) / (24 * 60 * 60 * 1000);
-              if (daysSinceTheatrical < 45) {
+              if (daysSinceTheatrical < 60) {
                 parsed.isTheatricalLocked = true;
               }
             }
@@ -603,8 +603,8 @@ async function fetchMultiEngineStreams(type, rawId, rdToken, region = 'latam', i
 
     // ESCUDO ANTI-CAM, ANTI-FAKE Y ANTI-BANNERS CHINOS (v2.1):
     if (!isFromSharedVault) {
-      // 1. CAMs disfrazados de 1080p: SemiClean, MD (Mic Dubbed), DCPRip, HDTS, Telesync, 1xbet, Screener
-      if (/\b(hdcam|camrip|hdts|tsrip|telesync|telecine|dcp[\s._-]*rip|semiclean|clean[\s._-]*cam|workprint|r5|dvdscr|screener|1xbet|betwinner|melbet|linebet)\b|\bmd[\s._-]*(ddp|ac3|aac|dts|audio|ita|eng)|\b(ita|eng)[\s._-]*md\b/i.test(fullText)) {
+      // 1. CAMs disfrazados de 1080p (incluye HdTScr/TScr) + falsos 8K/4320p AI Upscale que traban TVs LG/Samsung
+      if (/\b(hdcam|camrip|hdts|hdtscr|tscr|tsrip|telesync|telecine|dcp[\s._-]*rip|semiclean|clean[\s._-]*cam|workprint|r5|dvdscr|screener|1xbet|betwinner|melbet|linebet|4320p|8k|aiup)\b|ai[\s._-]*upscale|\bmd[\s._-]*(ddp|ac3|aac|dts|audio|ita|eng)|\b(ita|eng)[\s._-]*md\b/i.test(fullText)) {
         continue;
       }
       // 2. Fakes de día 0 (readme/readme.mkv, sample.mkv, intro.mkv) o películas HD falsas < 500 MB

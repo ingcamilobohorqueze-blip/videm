@@ -173,173 +173,356 @@ function initInteractiveQualifier() {
 
   if (!tvSelect || !speedSelect || !resultBox || !secondaryBtn) return;
 
+  // Clasificación real de hardware:
+  // - Nivel 1 ('pure'): Decodificación nativa completa (4K Remux 30-80 GB, Dolby Vision, Atmos, DTS-HD, TrueHD, libVLC)
+  // - Nivel 2 ('smarttv'): Smart TV nativo (LG WebOS / Samsung Tizen) -> ~90% catálogo en 1080p/4K WEB-DL, sin DTS/TrueHD y RAM limitada para Remux >25GB
+  // - Nivel 3 ('limited'): Proyector Android básico / pantalla antigua -> requiere evaluación o VIDEM Box Ready
+  const PURE_CINEMA_DEVICES = new Set(['appletv', 'shield', 'xiaomi', 'firetv', 'googletv', 'boxready', 'minipc']);
+  const SMART_TV_NATIVE_DEVICES = new Set(['lg', 'samsung']);
+
   function updateQualification(explicitMbps = null) {
-    const tvValue = tvSelect.value;
+    const tvValue = String(tvSelect.value || '').toLowerCase();
     const speedValue = speedSelect.value;
-    const tvText = tvSelect.options[tvSelect.selectedIndex].text;
-    const speedText = speedSelect.options[speedSelect.selectedIndex].text;
+    const tvText = tvSelect.options[tvSelect.selectedIndex]?.text || tvValue;
+    const speedText = speedSelect.options[speedSelect.selectedIndex]?.text || speedValue;
 
-    let statusText = "";
-    let isFullyQualified = true;
-    let customMessage = "";
+    const isLowSpeed = explicitMbps !== null ? explicitMbps < 100 : speedValue === 'low';
+    const isPureCinemaDevice = PURE_CINEMA_DEVICES.has(tvValue);
+    const isSmartTvNative = SMART_TV_NATIVE_DEVICES.has(tvValue);
+    const speedBadge = explicitMbps !== null ? `${explicitMbps} Mbps medidos en vivo` : speedText;
 
-    if (explicitMbps !== null) {
-      if (explicitMbps >= 100) {
-        statusText = `✅ ¡Prueba Speedtest superada con éxito! Con ${explicitMbps} Mbps medidos y ${tvText}, tu hogar califica para Remux 4K nativo, Dolby Vision y Dolby Atmos con cero pausas.`;
-        isFullyQualified = true;
-        customMessage = `Hola, he realizado la prueba técnica: tengo una Smart TV con ${tvText} y una velocidad medida en Speedtest de ${explicitMbps} Mbps. Deseo agendar mi acceso a Videm.`;
-      } else {
-        statusText = `⚠️ Prueba Speedtest: Detectados ${explicitMbps} Mbps. Adecuado para 1080p y 4K Web-DL, pero evaluemos juntos si podemos optimizar la caché de tu red para Remux sin compresión.`;
-        isFullyQualified = false;
-        customMessage = `Hola, tengo una Smart TV con ${tvText} y medí ${explicitMbps} Mbps en Speedtest. Deseo asesoría técnica para optimizar mi acceso a Videm.`;
-      }
+    let tier = 'pure'; // 'pure' | 'smarttv' | 'limited'
+    let headerBadge = '';
+    let summaryHtml = '';
+    let capabilitiesHtml = '';
+    let crossSellHtml = '';
+    let customMessage = '';
+
+    const boxReadyWaMsg = `Hola VIDEM, realicé el diagnóstico técnico en la web con ${tvText} (${speedBadge}) y quiero cotizar el VIDEM Box Ready 4K (Plug & Play) + Membresía VIP para desbloquear el 100% del catálogo en 4K Remux y Audio Latino.`;
+    const boxReadyWaUrl = buildWhatsAppUrl(boxReadyWaMsg);
+
+    if (isPureCinemaDevice && !isLowSpeed) {
+      tier = 'pure';
+      headerBadge = '💎 NIVEL CINE PURO 4K REMUX — 100% HABILITADO';
+      summaryHtml = `¡Excelente! Tu configuración (<strong>${tvText}</strong> + <strong>${speedBadge}</strong>) califica al 100% para la experiencia completa <img src="assets/images/videm-wordmark-crystal.png?v=3" alt="Videm" class="inline-wordmark" width="75" height="16"> sin compresión.`;
+      capabilitiesHtml = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:6px; margin-top:10px; font-size:0.78rem; color:#D1FAE5;">
+          <div>✓ 4K Remux Blu-ray (30–80 GB)</div>
+          <div>✓ Dolby Vision, Atmos y DTS-HD</div>
+          <div>✓ 100% Catálogo Multi-Audio Latino/ES</div>
+        </div>
+      `;
+      customMessage = `Hola VIDEM, aprobé el diagnóstico en Nivel Cine Puro 4K: tengo ${tvText} y ${speedBadge}. Quiero activar mi acceso VIP.`;
+    } else if (isSmartTvNative && !isLowSpeed) {
+      tier = 'smarttv';
+      headerBadge = '⚡ NIVEL COMPATIBLE SMART TV (~90% DEL CATÁLOGO)';
+      summaryHtml = `Tu <strong>${tvText}</strong> con <strong>${speedBadge}</strong> es compatible con VIDEM en <strong>1080p y 4K WEB-DL</strong>, pero por límites propios del sistema operativo del televisor (memoria RAM de la app y falta de licencias DTS/TrueHD) no reproduce algunos Remux 4K pesados ni clásicos multi-pista.`;
+      capabilitiesHtml = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:6px; margin-top:10px; font-size:0.78rem;">
+          <div style="color:#A7F3D0;">✓ 1080p y 4K WEB-DL (Netflix/Prime/Disney+)</div>
+          <div style="color:#A7F3D0;">✓ Series y estrenos con audio estándar</div>
+          <div style="color:#FDE68A;">✗ Sin 4K Remux pesados (&gt;25 GB)</div>
+          <div style="color:#FDE68A;">✗ Sin pistas de audio DTS / TrueHD</div>
+        </div>
+      `;
+      crossSellHtml = `
+        <div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:linear-gradient(135deg, rgba(0,240,255,0.10), rgba(168,85,247,0.12)); border:1px solid rgba(0,240,255,0.35);">
+          <div style="font-weight:700; font-size:0.84rem; color:#F8FAFC; margin-bottom:4px;">🚀 ¿Quieres desbloquear el 100% del catálogo en este mismo TV?</div>
+          <div style="font-size:0.78rem; color:#CBD5E1; line-height:1.45; margin-bottom:10px;">
+            Conecta nuestro <strong>VIDEM Box Ready 4K (Plug &amp; Play)</strong> al puerto HDMI de tu televisor y pásalo a <strong>Nivel Cine Puro</strong>: 4K Remux, Dolby Atmos, DTS-HD y máxima disponibilidad en Audio Latino/Castellano sin cambiar de TV.
+          </div>
+          <a href="${boxReadyWaUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:8px; background:linear-gradient(135deg,#00F0FF,#3B82F6); color:#040812; font-weight:700; font-size:0.8rem; text-decoration:none;">
+            <span>📦 Cotizar VIDEM Box Ready + Membresía</span>
+          </a>
+        </div>
+      `;
+      customMessage = `Hola VIDEM, hice el diagnóstico con ${tvText} y ${speedBadge} (Nivel Compatible Smart TV). Quiero agendar mi acceso o evaluar el VIDEM Box Ready 4K.`;
     } else {
-      if (speedValue === "low") {
-        statusText = "⚠️ Velocidad ajustada: Recomendado para 1080p / 4K Web-DL, pero podría presentar demoras en Remux 4K sin compresión.";
-        isFullyQualified = false;
-        customMessage = `Hola, tengo una pantalla con ${tvText} y conexión de ${speedText}. Deseo asesoría técnica para evaluar si mi hogar califica para Videm.`;
-      } else {
-        statusText = `✅ ¡Excelente! Tu configuración (${tvText} + ${speedText}) califica con honores para la experiencia completa <img src="assets/images/videm-wordmark-crystal.png?v=3" alt="Videm" class="inline-wordmark" width="75" height="16"> en Remux 4K, Dolby Vision y Dolby Atmos.`;
-        isFullyQualified = true;
-        customMessage = `Hola, cumplo con los requisitos técnicos: Tengo ${tvText} y conexión de fibra óptica ${speedText}. Deseo agendar mi acceso a Videm.`;
-      }
+      tier = 'limited';
+      headerBadge = isLowSpeed
+        ? '⚠️ VELOCIDAD AJUSTADA — APTO PARA 1080p / CALIDAD MEDIA'
+        : '⚠️ DISPOSITIVO CON LÍMITES — RECOMENDADO VIDEM BOX READY';
+      summaryHtml = isLowSpeed
+        ? `Con <strong>${speedBadge}</strong> en <strong>${tvText}</strong> podrás ver <strong>1080p y 4K WEB-DL liviano</strong>, pero los archivos 4K Remux sin compresión requieren al menos 100 Mbps estables.`
+        : `Los proyectores Android básicos o pantallas antiguas suelen limitar códecs 4K y audio Dolby 5.1/DTS. Para garantizar cero cortes y el 100% del catálogo, recomendamos conectar un <strong>VIDEM Box Ready 4K</strong>.`;
+      capabilitiesHtml = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:6px; margin-top:10px; font-size:0.78rem;">
+          <div style="color:#A7F3D0;">✓ Reproducción en 1080p Alta Compatibilidad</div>
+          <div style="color:#FDE68A;">✗ 4K Remux / Dolby Atmos requiere ≥100 Mbps + Box 4K</div>
+        </div>
+      `;
+      crossSellHtml = `
+        <div style="margin-top:12px; padding:12px 14px; border-radius:10px; background:linear-gradient(135deg, rgba(0,240,255,0.10), rgba(168,85,247,0.12)); border:1px solid rgba(0,240,255,0.35);">
+          <div style="font-weight:700; font-size:0.84rem; color:#F8FAFC; margin-bottom:4px;">📦 Solución Plug &amp; Play: VIDEM Box Ready 4K</div>
+          <div style="font-size:0.78rem; color:#CBD5E1; line-height:1.45; margin-bottom:10px;">
+            Recibe el equipo preconfigurado listo para conectar por HDMI y disfrutar el 100% de VIDEM sin fallas de códecs ni audio mudo.
+          </div>
+          <a href="${boxReadyWaUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:8px; background:linear-gradient(135deg,#00F0FF,#3B82F6); color:#040812; font-weight:700; font-size:0.8rem; text-decoration:none;">
+            <span>📦 Cotizar VIDEM Box Ready 4K</span>
+          </a>
+        </div>
+      `;
+      customMessage = `Hola VIDEM, hice el diagnóstico técnico con ${tvText} y ${speedBadge}. Quiero asesoría para optimizar mi equipo o cotizar el VIDEM Box Ready 4K.`;
     }
 
-    // Update Result Box UI
+    const borderColor = tier === 'pure'
+      ? 'rgba(16, 185, 129, 0.45)'
+      : (tier === 'smarttv' ? 'rgba(0, 240, 255, 0.4)' : 'rgba(245, 158, 11, 0.45)');
+    const bgColor = tier === 'pure'
+      ? 'rgba(16, 185, 129, 0.10)'
+      : (tier === 'smarttv' ? 'rgba(0, 240, 255, 0.07)' : 'rgba(245, 158, 11, 0.10)');
+    const badgeColor = tier === 'pure'
+      ? '#34D399'
+      : (tier === 'smarttv' ? '#00F0FF' : '#FBBF24');
+
     resultBox.innerHTML = `
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        ${isFullyQualified 
-          ? '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>' 
-          : '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>'}
-      </svg>
-      <span>${statusText}</span>
+      <div style="width:100%; text-align:left;">
+        <div style="font-size:0.76rem; font-weight:800; letter-spacing:0.04em; color:${badgeColor}; margin-bottom:6px;">${headerBadge}</div>
+        <div style="font-size:0.86rem; color:#E2E8F0; line-height:1.5;">${summaryHtml}</div>
+        ${capabilitiesHtml}
+        ${crossSellHtml}
+      </div>
     `;
 
-    resultBox.style.borderColor = isFullyQualified ? 'rgba(16, 185, 129, 0.4)' : 'rgba(245, 158, 11, 0.4)';
-    resultBox.style.color = isFullyQualified ? 'var(--color-status-success)' : 'var(--color-status-warning)';
-    resultBox.style.backgroundColor = isFullyQualified ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)';
+    resultBox.style.borderColor = borderColor;
+    resultBox.style.color = '#E2E8F0';
+    resultBox.style.backgroundColor = bgColor;
+    resultBox.style.alignItems = 'flex-start';
 
-    // Update Button WhatsApp Link
     secondaryBtn.href = buildWhatsAppUrl(customMessage);
   }
 
   globalUpdateQualification = updateQualification;
 
-  // Bind change events
   tvSelect.addEventListener('change', () => updateQualification());
   speedSelect.addEventListener('change', () => updateQualification());
 
-  // Initial trigger
   updateQualification();
 }
 
 /**
- * Speedtest Helper: Modal and manual numeric Mbps evaluator.
+ * Integrated Live VIDEM Speedtest (Floating Card — Zero Exit) + Manual fallback.
+ * Uses Cloudflare Global Edge CDN (CORS *) so users measure real Mbps in 3-4s without leaving videm.tv.
  */
 function initSpeedtestModal() {
   const modal = document.getElementById('speedtestModal');
   const openBtn = document.getElementById('openSpeedtestModalBtn');
-  const closeBtn = document.getElementById('closeSpeedtestModalBtn');
-  const modalInput = document.getElementById('modalMbpsInput');
-  const confirmModalBtn = document.getElementById('confirmModalSpeedBtn');
   const manualInlineInput = document.getElementById('manualSpeedInput');
   const applyInlineBtn = document.getElementById('applyManualSpeedBtn');
   const speedSelect = document.getElementById('qualifierSpeedSelect');
 
-  function openModal() {
-    if (!modal) return;
-    modal.classList.add('is-open');
-    modal.setAttribute('aria-hidden', 'false');
-    if (modalInput) {
-      setTimeout(() => modalInput.focus(), 200);
-    }
-  }
-
-  function closeModal() {
-    if (!modal) return;
-    modal.classList.remove('is-open');
-    modal.setAttribute('aria-hidden', 'true');
-  }
+  let activeAbortController = null;
+  let isMeasuring = false;
 
   function applySpeed(mbps) {
     if (isNaN(mbps) || mbps <= 0) return;
+    const rounded = Math.round(mbps);
 
-    // Sync select element to best matching tier
     if (speedSelect) {
-      if (mbps < 100) {
-        speedSelect.value = "low";
-      } else if (mbps < 260) {
-        speedSelect.value = "150";
-      } else if (mbps < 500) {
-        speedSelect.value = "300";
-      } else {
-        speedSelect.value = "500";
-      }
+      if (rounded < 100) speedSelect.value = 'low';
+      else if (rounded < 260) speedSelect.value = '150';
+      else if (rounded < 500) speedSelect.value = '300';
+      else speedSelect.value = '500';
     }
 
-    // Sync both inputs
-    if (modalInput) modalInput.value = mbps;
-    if (manualInlineInput) manualInlineInput.value = mbps;
+    if (manualInlineInput) manualInlineInput.value = rounded;
 
-    // Run qualification logic with explicit measured value
     if (typeof globalUpdateQualification === 'function') {
-      globalUpdateQualification(mbps);
+      globalUpdateQualification(rounded);
     }
 
     closeModal();
 
-    // Smooth scroll to results
     const resultBox = document.getElementById('qualifierResultBox');
     if (resultBox) {
       resultBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
 
-  // Open & Close triggers
-  if (openBtn) openBtn.addEventListener('click', openModal);
-  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  function closeModal() {
+    if (activeAbortController) {
+      try { activeAbortController.abort(); } catch (e) {}
+      activeAbortController = null;
+    }
+    isMeasuring = false;
+    if (!modal) return;
+    modal.classList.remove('is-open');
+    modal.setAttribute('aria-hidden', 'true');
+  }
 
-  // Close when clicking on backdrop outside modal card
+  function renderIntegratedSpeedtestCard() {
+    if (!modal) return;
+    const card = modal.querySelector('.modal-card');
+    if (!card || card.dataset.videmLiveSpeedtest === '1') return;
+    card.dataset.videmLiveSpeedtest = '1';
+    card.innerHTML = `
+      <button type="button" class="modal-close-btn" id="closeSpeedtestModalBtn" aria-label="Cerrar ventana">&times;</button>
+      <div style="text-align:center; padding:6px 4px;">
+        <div style="display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:999px; background:rgba(0,240,255,0.12); border:1px solid rgba(0,240,255,0.35); color:#00F0FF; font-size:0.74rem; font-weight:700; letter-spacing:0.06em; margin-bottom:12px;">
+          ⚡ TEST DE VELOCIDAD VIDEM EN VIVO
+        </div>
+        <h3 style="margin:0 0 6px; font-size:1.25rem; color:#F8FAFC;">Midiendo tu conexión en tiempo real</h3>
+        <p id="videmStSubtitle" style="margin:0 0 18px; font-size:0.84rem; color:#94A3B8;">
+          Sin salir de esta página • Calculando descarga real contra red Edge 10 Gbps...
+        </p>
+
+        <div style="padding:22px 16px; border-radius:14px; background:rgba(15,23,42,0.85); border:1px solid rgba(0,240,255,0.22); margin-bottom:16px;">
+          <div style="display:flex; align-items:baseline; justify-content:center; gap:8px;">
+            <span id="videmStMbps" style="font-size:3.2rem; font-weight:800; line-height:1; background:linear-gradient(135deg,#00F0FF,#60A5FA); -webkit-background-clip:text; -webkit-text-fill-color:transparent;">0</span>
+            <span style="font-size:1.05rem; font-weight:700; color:#94A3B8;">Mbps</span>
+          </div>
+          <div id="videmStMeta" style="margin-top:6px; font-size:0.78rem; color:#64748B;">Iniciando prueba...</div>
+          <div style="margin-top:14px; height:8px; width:100%; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden;">
+            <div id="videmStBar" style="height:100%; width:6%; background:linear-gradient(90deg,#00F0FF,#3B82F6,#10B981); border-radius:999px; transition:width 0.25s ease;"></div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button type="button" id="videmStRetryBtn" style="display:none; padding:10px 18px; border-radius:10px; border:1px solid rgba(0,240,255,0.4); background:rgba(0,240,255,0.12); color:#00F0FF; font-weight:700; font-size:0.86rem; cursor:pointer;">
+            🔄 Medir de nuevo
+          </button>
+          <button type="button" id="videmStApplyBtn" style="display:none; padding:10px 22px; border-radius:10px; border:none; background:linear-gradient(135deg,#10B981,#00F0FF); color:#040812; font-weight:800; font-size:0.88rem; cursor:pointer;">
+            ✅ Aplicar a mi Diagnóstico
+          </button>
+        </div>
+
+        <details style="margin-top:16px; text-align:left; font-size:0.78rem; color:#94A3B8;">
+          <summary style="cursor:pointer; color:#64748B; text-align:center;">¿Prefieres ingresar tu velocidad manualmente o abrir Speedtest.net?</summary>
+          <div style="display:flex; gap:8px; margin-top:10px; align-items:center;">
+            <input type="number" id="modalMbpsInput" class="manual-speed-input" placeholder="Ej: 250" min="5" max="2500" style="flex:1;">
+            <button type="button" id="confirmModalSpeedBtn" class="btn-apply-speed">Aplicar</button>
+          </div>
+          <div style="margin-top:8px; text-align:center;">
+            <a href="https://www.speedtest.net/es" target="_blank" rel="noopener noreferrer" style="color:#00F0FF; text-decoration:underline;">Abrir Speedtest.net en pestaña nueva ↗</a>
+          </div>
+        </details>
+      </div>
+    `;
+
+    const closeBtnNew = card.querySelector('#closeSpeedtestModalBtn');
+    if (closeBtnNew) closeBtnNew.addEventListener('click', closeModal);
+
+    const retryBtn = card.querySelector('#videmStRetryBtn');
+    if (retryBtn) retryBtn.addEventListener('click', runLiveSpeedtest);
+
+    const modalInputNew = card.querySelector('#modalMbpsInput');
+    const confirmNew = card.querySelector('#confirmModalSpeedBtn');
+    if (confirmNew && modalInputNew) {
+      confirmNew.addEventListener('click', () => applySpeed(parseFloat(modalInputNew.value)));
+      modalInputNew.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') applySpeed(parseFloat(modalInputNew.value));
+      });
+    }
+  }
+
+  async function runLiveSpeedtest() {
+    if (isMeasuring || !modal) return;
+    isMeasuring = true;
+    activeAbortController = new AbortController();
+    const signal = activeAbortController.signal;
+
+    const mbpsEl = modal.querySelector('#videmStMbps');
+    const metaEl = modal.querySelector('#videmStMeta');
+    const barEl = modal.querySelector('#videmStBar');
+    const subEl = modal.querySelector('#videmStSubtitle');
+    const retryBtn = modal.querySelector('#videmStRetryBtn');
+    const applyBtn = modal.querySelector('#videmStApplyBtn');
+
+    if (mbpsEl) mbpsEl.textContent = '...';
+    if (metaEl) metaEl.textContent = 'Midiendo latencia y enlace de descarga...';
+    if (barEl) barEl.style.width = '10%';
+    if (subEl) subEl.textContent = 'Sin salir de esta página • Calculando descarga real contra red Edge 10 Gbps...';
+    if (retryBtn) retryBtn.style.display = 'none';
+    if (applyBtn) applyBtn.style.display = 'none';
+
+    try {
+      // 1. Ping rápido a Cloudflare Edge
+      const pingStart = performance.now();
+      await fetch(`https://speed.cloudflare.com/__down?bytes=10000&r=${Date.now()}`, { cache: 'no-store', signal });
+      const pingMs = Math.max(1, Math.round(performance.now() - pingStart));
+      if (metaEl) metaEl.textContent = `Latencia: ${pingMs} ms • Probando velocidad de descarga...`;
+      if (barEl) barEl.style.width = '28%';
+
+      // 2. Descarga progresiva (3 rondas: 3 MB + 8 MB + 12 MB si la red es rápida)
+      const samples = [];
+      const chunks = [3000000, 8000000, 12000000];
+      let lastMbps = 0;
+
+      for (let i = 0; i < chunks.length; i++) {
+        if (signal.aborted) return;
+        // Si la primera ronda fue lenta (<25 Mbps), no descargar 12 MB para terminar rápido
+        if (i === 2 && lastMbps < 25) break;
+        const t0 = performance.now();
+        const resp = await fetch(`https://speed.cloudflare.com/__down?bytes=${chunks[i]}&r=${Date.now()}_${i}`, { cache: 'no-store', signal });
+        const buf = await resp.arrayBuffer();
+        const secs = Math.max(0.05, (performance.now() - t0) / 1000);
+        const mbps = (buf.byteLength * 8) / (secs * 1000000);
+        lastMbps = mbps;
+        samples.push(mbps);
+        const displayNow = Math.round(samples.reduce((a, b) => a + b, 0) / samples.length);
+        if (mbpsEl) mbpsEl.textContent = String(displayNow);
+        if (barEl) barEl.style.width = `${Math.min(95, 35 + (i + 1) * 20)}%`;
+        if (metaEl) metaEl.textContent = `Latencia: ${pingMs} ms • Muestra ${i + 1}/${chunks.length} completada`;
+      }
+
+      // Tomar el mayor entre el promedio y la última muestra estable (más fiel a fibra real)
+      const avg = samples.reduce((a, b) => a + b, 0) / samples.length;
+      const finalMbps = Math.max(5, Math.round(Math.max(avg, samples[samples.length - 1] * 0.92)));
+
+      if (mbpsEl) mbpsEl.textContent = String(finalMbps);
+      if (barEl) barEl.style.width = '100%';
+      if (metaEl) metaEl.textContent = `✅ Velocidad real detectada: ${finalMbps} Mbps • Latencia: ${pingMs} ms`;
+      if (subEl) subEl.textContent = '¡Listo! Aplicando resultado automáticamente a tu diagnóstico...';
+      if (retryBtn) retryBtn.style.display = 'inline-flex';
+      if (applyBtn) {
+        applyBtn.style.display = 'inline-flex';
+        applyBtn.onclick = () => applySpeed(finalMbps);
+      }
+
+      isMeasuring = false;
+      // Auto-aplicar tras 1.4s para que el cliente vea el número y pase directo al resultado sin hacer clics extra
+      setTimeout(() => {
+        if (modal && modal.classList.contains('is-open') && !isMeasuring) {
+          applySpeed(finalMbps);
+        }
+      }, 1400);
+    } catch (err) {
+      isMeasuring = false;
+      if (signal.aborted) return;
+      if (mbpsEl) mbpsEl.textContent = '--';
+      if (barEl) barEl.style.width = '0%';
+      if (metaEl) metaEl.textContent = 'No se pudo completar la prueba automática (bloqueo de red/adblock).';
+      if (subEl) subEl.textContent = 'Puedes reintentar o ingresar tu velocidad manualmente abajo.';
+      if (retryBtn) retryBtn.style.display = 'inline-flex';
+    }
+  }
+
+  function openModal() {
+    if (!modal) return;
+    renderIntegratedSpeedtestCard();
+    modal.classList.add('is-open');
+    modal.setAttribute('aria-hidden', 'false');
+    runLiveSpeedtest();
+  }
+
+  if (openBtn) openBtn.addEventListener('click', openModal);
+
   if (modal) {
     modal.addEventListener('click', (e) => {
       if (e.target === modal) closeModal();
     });
   }
 
-  // Close on Escape key
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && modal && modal.classList.contains('is-open')) {
       closeModal();
     }
   });
 
-  // Modal button handler
-  if (confirmModalBtn && modalInput) {
-    confirmModalBtn.addEventListener('click', () => {
-      const val = parseFloat(modalInput.value);
-      applySpeed(val);
-    });
-
-    modalInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const val = parseFloat(modalInput.value);
-        applySpeed(val);
-      }
-    });
-  }
-
-  // Inline quick input handler
   if (applyInlineBtn && manualInlineInput) {
-    applyInlineBtn.addEventListener('click', () => {
-      const val = parseFloat(manualInlineInput.value);
-      applySpeed(val);
-    });
-
+    applyInlineBtn.addEventListener('click', () => applySpeed(parseFloat(manualInlineInput.value)));
     manualInlineInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        const val = parseFloat(manualInlineInput.value);
-        applySpeed(val);
-      }
+      if (e.key === 'Enter') applySpeed(parseFloat(manualInlineInput.value));
     });
   }
 }

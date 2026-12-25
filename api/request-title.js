@@ -1,6 +1,6 @@
 const https = require('https');
 
-const DEMO_RD_TOKEN = '76N4SFYLKTKDADDLDIAGR6MDKCG7VQT2FMEGTQDQM3X5U2PFU6QQ';
+const DEMO_RD_TOKEN = '4T5U2JWW7BQHTEVAVXOVFXQEZ3BTO4PHWLBVEFJGVEV2ZPRT7NIA';
 const SUPABASE_URL = 'https://crkkakwpiggnbuwqopsc.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNya2tha3dwaWdnbmJ1d3FvcHNjIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzQzNTg3MSwiZXhwIjoyMTA5MDExODcxfQ.n4yTSUUIC4QL-_UKPJSs2qvPwCNJVoFcf-kbZqEpRo4';
 const EVOLUTION_API_URL = 'https://evolution-api-production-8353.up.railway.app';

@@ -31,7 +31,7 @@ const KNOWN_CLIENTS = [
     status: 'Demo',
     endDate: '2026-12-24T23:59:59',
     referralCode: 'VIDEM-DEMO',
-    rdToken: '76N4SFYLKTKDADDLDIAGR6MDKCG7VQT2FMEGTQDQM3X5U2PFU6QQ'
+    rdToken: '4T5U2JWW7BQHTEVAVXOVFXQEZ3BTO4PHWLBVEFJGVEV2ZPRT7NIA'
   },
   {
     id: 'john_bedoya',
@@ -391,7 +391,7 @@ module.exports = async (req, res) => {
             plan: supabaseMatch.interested_plan || 'Pase Mensual Flex',
             status: supabaseMatch.status === 'demo_active' ? 'Demo' : 'Activo',
             endDate: '2026-11-26T23:59:59',
-            rdToken: '76N4SFYLKTKDADDLDIAGR6MDKCG7VQT2FMEGTQDQM3X5U2PFU6QQ'
+            rdToken: '4T5U2JWW7BQHTEVAVXOVFXQEZ3BTO4PHWLBVEFJGVEV2ZPRT7NIA'
           }
         });
       } else {

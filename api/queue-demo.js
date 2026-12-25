@@ -5,7 +5,7 @@ const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZ
 
 const DEMO_EMAIL = 'vip.8294@videm.tv';
 const DEMO_PASS = 'Videm4K.8294**';
-const DEMO_RD_TOKEN = '76N4SFYLKTKDADDLDIAGR6MDKCG7VQT2FMEGTQDQM3X5U2PFU6QQ';
+const DEMO_RD_TOKEN = '4T5U2JWW7BQHTEVAVXOVFXQEZ3BTO4PHWLBVEFJGVEV2ZPRT7NIA';
 
 function supabaseRequest(path, method = 'GET', body = null) {
   return new Promise((resolve, reject) => {

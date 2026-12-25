@@ -2,7 +2,7 @@ const https = require('https');
 
 const DEMO_EMAIL = 'vip.8294@videm.tv';
 const DEMO_PASS = 'Videm4K.8294**';
-const DEMO_RD_TOKEN = '76N4SFYLKTKDADDLDIAGR6MDKCG7VQT2FMEGTQDQM3X5U2PFU6QQ';
+const DEMO_RD_TOKEN = '4T5U2JWW7BQHTEVAVXOVFXQEZ3BTO4PHWLBVEFJGVEV2ZPRT7NIA';
 
 function request(url, options = {}, postData = null) {
   return new Promise((resolve, reject) => {
